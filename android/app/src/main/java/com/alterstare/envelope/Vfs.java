@@ -170,6 +170,8 @@ final class Vfs {
                 return;
             }
         }
+        // same phone storage: a plain rename (no copy)
+        if (!isRemote(from) && !isRemote(to) && new File(from).renameTo(new File(to))) return;
         copyTree(from, to);
         if (isRemote(from)) delete(from, true);
         else deleteLocal(new File(from));

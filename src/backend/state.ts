@@ -18,6 +18,7 @@ export interface WorkUser {
   bookmarks: { id: number; groupKey: string; position: number; name: string; createdAt: number }[]
   coverPick?: string | null // 표지 (‹ › on the album cover): a picture of the folder (rel); null = automatic, unset = as the pack says
   trackImages?: Record<string, string> // 지금 재생: group key → the picture last shown with the track (rel)
+  home?: string // 즐겨찾기 폴더: where the work folder was before a heart moved it (rel)
 }
 
 interface State {

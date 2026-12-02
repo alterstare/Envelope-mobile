@@ -4,7 +4,7 @@ import { ALL_FILTER, listenState, useStore } from '../store'
 import type { LibFilter } from '../store'
 import type { LibSort, WorkSummary } from '../../../shared/types'
 import { contentKeyLabel, contentKeys, langName, langOptions } from '../workInfo'
-import { playWork } from '../player'
+import { playWork, setFavorite } from '../player'
 import { length } from '../format'
 import {
   AddIcon,
@@ -399,8 +399,7 @@ export default function Library(): JSX.Element {
   const allFav = picked.length > 0 && picked.every((w) => w.favorite)
   const favPicked = async (): Promise<void> => {
     const ids = picked.map((w) => w.id)
-    await window.api.setFavorite(ids, !allFav)
-    for (const id of ids) useStore.getState().patchWork(id, { favorite: !allFav })
+    await setFavorite(ids, !allFav)
   }
   const groupPicked = async (g: number, on: boolean): Promise<void> => {
     await window.api.setGroupMembership(picked.map((w) => w.id), g, on)

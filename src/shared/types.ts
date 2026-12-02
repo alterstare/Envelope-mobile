@@ -36,6 +36,11 @@ export interface Settings {
   overlaySize: number // 떠 있는 자막: text size (sp)
   overlayOpacity: number // 떠 있는 자막: background 0.3–1
   overlayHideInApp: boolean // 떠 있는 자막: hidden while Envelope itself is on screen
+  // 즐겨찾기 폴더 (Halftone's) per 라이브러리 폴더 the phone reads itself (no
+  // 모바일 정보 파일 — there Envelope on the PC moves folders): source id → a
+  // folder inside it. A heart moves the work folder in, unhearting moves it back.
+  favDirs: Record<string, string>
+  favoriteMoveToFolder: boolean
 }
 
 export interface ProgressEvent {

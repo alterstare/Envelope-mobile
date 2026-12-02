@@ -72,7 +72,7 @@ the pack's `coverPick`). 지금 재생's ‹ › remember the picture per track 
 state `trackImages`, `TrackGroup.image`; player `trackImage`), shared with the PC. **PIP** (`enterPip`): 지금 재생 opened, then `pipEnter` (16:9); MainActivity's
 `onPictureInPictureModeChanged` → `pip` event → `.app.pip` shows only the `.stage`
 (picture + subtitles); app counts as on screen in PIP (`setAppVisible`). **최소화 (자막만)**
-(`SubsOnlyButton`): 떠 있는 자막 on (asks the permission) + `exitApp`. Android back: `touch.ts` stack → App `back()`; on the
+(`SubsOnlyButton`): 떠 있는 자막 on (asks the permission) + `exitApp`. **즐겨찾기 폴더** (2026-12-03, Halftone's): folders with Envelope's pack → the PC moves them (its 설정 › 즐겨찾기 폴더; the phone's heart is applied there). Folders the phone reads itself (kind 'scan') → settings `favDirs` (source id → a folder inside it, picked with the heart button on the source row, `FavFolder` + `FolderBrowser root`) + `favoriteMoveToFolder`: `library.moveFavorite` renames the work folder via `fsRename` (Vfs.rename; phone → File.renameTo, NAS → MOVE / SMB rename), rewrites every rel of the cached PackWork, moves the state key (same id, `WorkUser.home` = where it was). readSource reads the favorites folder on its own (its folders are works) and hearts works first seen there. Android back: `touch.ts` stack → App `back()`; on the
 library the app goes behind (`exitApp` = moveTaskToBack, playback stays).
 
 ## Build / test

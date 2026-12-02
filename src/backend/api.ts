@@ -3,7 +3,7 @@
 import type { Group, LibrarySource, ProgressEvent, SePref, Settings, SubLang, SubtitleText, WorkDetail, WorkSummary } from '../shared/types'
 import { native, imgUrl, thumbUrl, readBytes, isNas, nasParts, nasPath } from './native'
 import type { NasConn, NasVia, OverlayConfig } from './native'
-import { appSubFile, coverChoices, relIn, dropSource, findPack, initLibrary, listGroups, listWorks, readSource, refOf, sourceInfo, workDetail, worksIn, APP_SUB } from './library'
+import { appSubFile, coverChoices, relIn, dropSource, findPack, initLibrary, listGroups, listWorks, moveFavorite, readSource, refOf, sourceInfo, workDetail, worksIn, APP_SUB } from './library'
 import { decodeText, isEnvMade, langOfText, parseSubtitle } from './envcore/subtitle'
 import { extname } from './envcore/scan'
 import { userOf, saveState, state } from './state'
@@ -36,7 +36,9 @@ export const DEFAULTS: Settings = {
   pageSize: 50,
   overlaySize: 18,
   overlayOpacity: 0.86,
-  overlayHideInApp: true
+  overlayHideInApp: true,
+  favDirs: {},
+  favoriteMoveToFolder: true
 }
 
 const SETTINGS_KEY = 'env-settings'
@@ -88,7 +90,8 @@ async function scanAll(force = false, only?: string): Promise<Toast> {
         const r = await readSource(
           s,
           (done, total) => emit({ jobId: 0, label: '라이브러리 스캔', done, total, state: 'running' }),
-          force
+          force,
+          settings.favDirs[s.id]
         )
         if (r.kind === 'pack') packs++
         else scanned++
@@ -193,7 +196,7 @@ export const api = {
       if (d?.kind === 'scan' && !(await findPack(s.path))) continue
       try {
         const before = d?.packMtime
-        await readSource(s, (done, total) => emit({ jobId: 0, label: '라이브러리 스캔', done, total, state: 'running' }))
+        await readSource(s, (done, total) => emit({ jobId: 0, label: '라이브러리 스캔', done, total, state: 'running' }), false, settings.favDirs[s.id])
         if (sourceInfo(s.id)?.packMtime !== before || !d) changed = true
       } catch {
         // NAS not reachable now: the cached copy stays
@@ -213,9 +216,24 @@ export const api = {
     await api.saveSettings({ sources: settings.sources.filter((s) => s.id !== id) })
   },
   sourceWorks: (id: string): number => worksIn(id),
+  sourceKind: (id: string): 'pack' | 'scan' | null => sourceInfo(id)?.kind ?? null,
 
   // ---- per work (shared with Envelope through the folder, sync.ts) ----
-  setFavorite: async (ids: number[], on: boolean): Promise<void> => ids.forEach((id) => edit(id, { op: 'work', set: { favorite: on } })),
+  // 즐겨찾기 (+ the folder into / out of the 즐겨찾기 폴더 of a folder the phone reads itself)
+  setFavorite: async (ids: number[], on: boolean): Promise<{ moved: number[]; failed: number }> => {
+    const out = { moved: [] as number[], failed: 0 }
+    for (const id of ids) {
+      edit(id, { op: 'work', set: { favorite: on } })
+      const ref = settings.favoriteMoveToFolder ? refOf(id) : null
+      if (!ref) continue
+      try {
+        if (await moveFavorite(id, on, settings.favDirs[ref.source])) out.moved.push(id)
+      } catch {
+        out.failed++ // folder busy / gone / NAS offline: the heart changes anyway
+      }
+    }
+    return out
+  },
   setRank: async (ids: number[], r: number): Promise<void> => ids.forEach((id) => edit(id, { op: 'work', set: { rank: Math.max(0, Math.min(5, r)) } })),
   // 표지 (‹ › on the album cover; shared with Envelope like 즐겨찾기); the automatic picture = automatic
   coverChoices: async (id: number) => coverChoices(id),

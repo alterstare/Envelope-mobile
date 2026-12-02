@@ -9,7 +9,7 @@ import type { NasConn } from '../../../backend/native'
 import { native, nasParts, nasPath } from '../../../backend/native'
 import { shownPath } from '../../../backend/api'
 import { useBack } from '../touch'
-import { AddIcon, CheckIcon, CloseIcon, DeleteIcon, DnsIcon, EditIcon, FolderIcon, KeyboardArrowLeftIcon, MobileIcon, RefreshIcon } from './icons'
+import { AddIcon, CheckIcon, CloseIcon, DeleteIcon, DnsIcon, EditIcon, FavoriteIcon, FolderIcon, KeyboardArrowLeftIcon, MobileIcon, RefreshIcon } from './icons'
 import { Confirm, Stepper } from './ui'
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }): JSX.Element {
@@ -241,12 +241,14 @@ function ConnSheet({ conn, onClose, onSaved, onRemoved }: { conn: Partial<NasCon
 }
 
 // The NAS's folders one level at a time; pick the library folder.
-function FolderBrowser({ start, onClose, onPick }: { start: string; onClose: () => void; onPick: (p: string) => void }): JSX.Element {
+// Folders under `root` (a NAS connection's top by default); the root itself can't be picked.
+function FolderBrowser({ start, root, title = '라이브러리 폴더 고르기', onClose, onPick }: { start: string; root?: string; title?: string; onClose: () => void; onPick: (p: string) => void }): JSX.Element {
   const [path, setPath] = useState(start)
   const [dirs, setDirs] = useState<string[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const { id, rel } = nasParts(path)
-  const up = (): void => setPath(nasPath(id, rel.split('/').slice(0, -1).join('/')))
+  const base = root ?? nasPath(nasParts(start).id, '')
+  const rel = path === base ? '' : path.slice(base.length + 1)
+  const up = (): void => setPath(path.slice(0, path.lastIndexOf('/')))
   useEffect(() => {
     let alive = true
     setDirs(null)
@@ -260,7 +262,7 @@ function FolderBrowser({ start, onClose, onPick }: { start: string; onClose: () 
     }
   }, [path])
   return (
-    <Sheet title="라이브러리 폴더 고르기" onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <div className="fb-path">
         {rel && (
           <button className="mini icon" title="위로" onClick={up}>
@@ -273,7 +275,7 @@ function FolderBrowser({ start, onClose, onPick }: { start: string; onClose: () 
       {!dirs && !err && <div className="hint sheet-note">불러오는 중…</div>}
       <div className="fb-list">
         {dirs?.map((d) => (
-          <button key={d} className="menu-item" onClick={() => setPath(nasPath(id, rel ? `${rel}/${d}` : d))}>
+          <button key={d} className="menu-item" onClick={() => setPath(`${path}/${d}`)}>
             <FolderIcon />
             {d}
           </button>
@@ -293,6 +295,33 @@ function FolderBrowser({ start, onClose, onPick }: { start: string; onClose: () 
   )
 }
 
+// 즐겨찾기 폴더 of a 라이브러리 폴더: a folder inside it (or none).
+function FavFolder({ source, current, onClose, onSet }: { source: { id: string; path: string }; current: string | null; onClose: () => void; onSet: (p: string | null) => void }): JSX.Element {
+  const [browse, setBrowse] = useState(false)
+  if (browse) return <FolderBrowser start={current ?? source.path} root={source.path} title="즐겨찾기 폴더 고르기" onClose={onClose} onPick={(p) => onSet(p)} />
+  return (
+    <Sheet title="즐겨찾기 폴더" onClose={onClose}>
+      <div className="hint sheet-note">
+        {current ? <span className="selectable">{shownPath(current)}</span> : '이 라이브러리 폴더 안에 즐겨찾기한 작품을 모아 둘 폴더를 고릅니다. 이 폴더에 직접 넣은 작품은 다시 읽을 때 즐겨찾기에 추가됩니다.'}
+      </div>
+      <div className="sheet-foot">
+        <span className="grow" />
+        <button className="cfm-btn primary" onClick={() => setBrowse(true)}>
+          {current ? '바꾸기' : '폴더 고르기'}
+        </button>
+        {current && (
+          <button className="cfm-btn ghost" onClick={() => onSet(null)}>
+            빼기
+          </button>
+        )}
+        <button className="cfm-btn ghost" onClick={onClose}>
+          닫기
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
 export default function SettingsView(): JSX.Element | null {
   const s = useStore((x) => x.settings)
   const scan = useStore((x) => x.scan)
@@ -301,6 +330,7 @@ export default function SettingsView(): JSX.Element | null {
   const [conns, setConns] = useState<NasConn[]>([])
   const [editing, setEditing] = useState<Partial<NasConn> | null>(null)
   const [browse, setBrowse] = useState<string | null>(null)
+  const [favPick, setFavPick] = useState<{ id: string; path: string } | null>(null) // 즐겨찾기 폴더 of this 라이브러리 폴더
   const [pickConn, setPickConn] = useState(false)
   const [removing, setRemoving] = useState<{ id: string; path: string; works: number } | null>(null)
   const [version, setVersion] = useState('')
@@ -350,6 +380,9 @@ export default function SettingsView(): JSX.Element | null {
         <div className="hint set-hint">
           PC의 Envelope가 폴더(또는 그 위 폴더)에 모바일 정보 파일(.envelope)을 남겨 두었으면 그것을 읽습니다 — 복구 · 번역한 이름, DLsite 정보, 프로그램 안의 자막까지 PC와 같습니다. 없으면 폴더를 직접 읽습니다.
         </div>
+        <div className="hint set-hint">
+          하트 버튼으로 폴더마다 즐겨찾기 폴더를 정하면, 즐겨찾기한 작품 폴더를 그곳으로 옮기고 해제하면 되돌립니다. 모바일 정보 파일이 있는 폴더는 PC Envelope의 설정을 따릅니다.
+        </div>
         <div className="dirs">
           {s.sources.map((x) => (
             <div key={x.id} className="dir">
@@ -357,7 +390,13 @@ export default function SettingsView(): JSX.Element | null {
               <span className="selectable grow">
                 {shownPath(x.path)}
                 <span className="hint"> · 작품 {works.filter((w) => w.path.startsWith(x.path + '/')).length}</span>
+                {s.favDirs[x.id] && <span className="hint"> · 즐겨찾기 폴더 {s.favDirs[x.id].slice(x.path.length + 1)}</span>}
               </span>
+              {window.api.sourceKind(x.id) !== 'pack' && (
+                <button className={`mini icon ${s.favDirs[x.id] ? 'on' : ''}`} title="즐겨찾기 폴더 (이 폴더 안)" onClick={() => setFavPick({ id: x.id, path: x.path })}>
+                  <FavoriteIcon />
+                </button>
+              )}
               <button className="mini icon" title="목록에서 빼기 (파일은 그대로)" onClick={() => setRemoving({ id: x.id, path: x.path, works: window.api.sourceWorks(x.id) })}>
                 <DeleteIcon />
               </button>
@@ -375,6 +414,9 @@ export default function SettingsView(): JSX.Element | null {
             </button>
           </div>
         </div>
+        <Row label="즐겨찾기하면 폴더로 이동" hint="끄면 폴더는 그대로 두고 하트만 바뀝니다.">
+          <Seg value={s.favoriteMoveToFolder ? 'on' : 'off'} options={[['on', '켜기'], ['off', '끄기']]} onChange={(v) => save({ favoriteMoveToFolder: v === 'on' })} />
+        </Row>
       </section>
       <section>
         <h3>NAS 연결</h3>
@@ -494,6 +536,21 @@ export default function SettingsView(): JSX.Element | null {
             ))}
           </div>
         </Sheet>
+      )}
+      {favPick && (
+        <FavFolder
+          source={favPick}
+          current={s.favDirs[favPick.id] ?? null}
+          onClose={() => setFavPick(null)}
+          onSet={async (p) => {
+            const next = { ...s.favDirs }
+            if (p) next[favPick.id] = p
+            else delete next[favPick.id]
+            setFavPick(null)
+            await st().saveSettings({ favDirs: next })
+            await after(await window.api.scan(true))
+          }}
+        />
       )}
       {browse && (
         <FolderBrowser

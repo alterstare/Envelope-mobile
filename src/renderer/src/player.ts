@@ -283,3 +283,20 @@ export async function restore(): Promise<void> {
 }
 
 export const queueIndex = (groupKey: string): number => queue.findIndex((q) => q.groupKey === groupKey)
+
+// 즐겨찾기: the heart at once. A folder the phone reads itself moves into / out
+// of its 즐겨찾기 폴더 too: the list is read again and the work playing goes
+// on from its new place.
+export async function setFavorite(ids: number[], on: boolean): Promise<void> {
+  const st = useStore.getState
+  ids.forEach((id) => st().patchWork(id, { favorite: on }))
+  const r = await window.api.setFavorite(ids, on)
+  if (r.failed) st().showToast({ ok: false, message: `작품 폴더 ${r.failed}개를 옮기지 못했습니다 (사용 중이거나 연결되지 않은 폴더). 즐겨찾기는 바뀌었습니다.` })
+  if (!r.moved.length) return
+  await st().loadWorks()
+  await st().refreshWork()
+  const now = st().now
+  if (!now || !r.moved.includes(now.work.id)) return
+  const w = await window.api.work(now.work.id)
+  if (w) await play(w, now.groupKey, { at: st().time, autoplay: st().playing })
+}

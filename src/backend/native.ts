@@ -81,6 +81,7 @@ interface EnvPlugin {
   fsStat(o: { path: string }): Promise<FsEntry>
   fsReaddir(o: { path: string }): Promise<{ entries: FsEntry[] }>
   fsMkdir(o: { path: string }): Promise<void>
+  fsRename(o: { from: string; to: string }): Promise<void> // the target must not exist
   pickFolder(): Promise<{ path: string | null }>
   storageStatus(): Promise<{ granted: boolean }>
   requestStorage(): Promise<{ granted: boolean }>

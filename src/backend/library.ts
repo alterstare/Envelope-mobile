@@ -16,7 +16,7 @@ import { naturalCompare } from './envcore/normalize'
 import { contentLangOfName, langOfName } from './envcore/subtitle'
 import { findWorks, scanWork, splitByTrackCode } from './envcore/scan'
 import type { ScannedWork } from './envcore/scan'
-import { userOf, workUsers, saveState, state, groupIdByName } from './state'
+import { userOf, workUsers, saveState, state, groupIdByName, editUser } from './state'
 import type { WorkUser } from './state'
 import { replay, setShared } from './sync'
 
@@ -105,7 +105,7 @@ export async function findPack(path: string): Promise<{ root: string; mtime: num
 
 // The pack when the folder (or one above it) has one, else a scan.
 // onStep(done, total) while scanning.
-export async function readSource(s: LibrarySource, onStep: (done: number, total: number) => void, force = false): Promise<ReadResult> {
+export async function readSource(s: LibrarySource, onStep: (done: number, total: number) => void, force = false, favDir?: string): Promise<ReadResult> {
   const found = await findPack(s.path)
   const old = sources.get(s.id)
   // Same pack as last time (a folder it has no works for stays scanned until it changes).
@@ -124,7 +124,10 @@ export async function readSource(s: LibrarySource, onStep: (done: number, total:
       data = { id: s.id, root: found.root, src: s.path, kind: 'pack', readAt: Date.now(), packAt: pack.createdAt, packMtime: found.mtime, works, subs: pack.subs ?? {}, groups: pack.groups ?? [] }
   }
   if (!data) {
-    const dirs = await findWorks(s.path)
+    // A 즐겨찾기 폴더 is read on its own: its works are the folders in it, not the folder itself.
+    const fav = favDir && under(favDir, s.path) && favDir !== s.path ? favDir : null
+    const dirs = (await findWorks(s.path)).filter((d) => !fav || !(under(d, fav) || under(fav, d)))
+    if (fav && (await native.fsStat({ path: fav }).catch(() => null))?.exists) dirs.push(...(await findWorks(fav)))
     const works: PackWork[] = []
     for (let i = 0; i < dirs.length; i++) {
       onStep(i, dirs.length)
@@ -133,6 +136,12 @@ export async function readSource(s: LibrarySource, onStep: (done: number, total:
     }
     onStep(dirs.length, dirs.length)
     data = { id: s.id, root: s.path, src: s.path, kind: 'scan', readAt: Date.now(), packAt: 0, packMtime: found?.mtime ?? 0, works, subs: {} }
+    // a work newly found in the 즐겨찾기 폴더 gets the heart (Halftone's rule)
+    if (fav)
+      for (const w of works) {
+        const key = `${s.id}|${w.rel}`
+        if (!state.ids[key] && under(joinPath(s.path, w.rel.split('|')[0]), fav)) editUser(key).favorite = true
+      }
   }
   sources.set(s.id, data)
   indexIds()
@@ -502,4 +511,64 @@ export function listGroups(): Group[] {
 
 export function worksIn(sourceId: string): number {
   return sources.get(sourceId)?.works.length ?? 0
+}
+
+// ---- 즐겨찾기 폴더 (a folder the phone reads itself) ----
+
+const under = (p: string, dir: string): boolean => p === dir || p.startsWith(dir.replace(/\/+$/, '') + '/')
+
+// With a 즐겨찾기 폴더 for the work's 라이브러리 폴더: a heart moves the work
+// folder into it (" (2)" when the name is taken), unhearting moves it back
+// (WorkUser.home). The work keeps its id and what the user did; its paths in
+// the cached list follow. Folders with Envelope's pack are left to the PC; a
+// work split out of a shared folder has no folder of its own. true = moved.
+export async function moveFavorite(id: number, on: boolean, favDir: string | undefined): Promise<boolean> {
+  const ref = refOf(id)
+  const d = ref && sources.get(ref.source)
+  if (!ref || !d || d.kind !== 'scan' || !favDir || ref.rel.includes('|')) return false
+  const key = `${ref.source}|${ref.rel}`
+  const from = joinPath(d.root, ref.rel)
+  const home = userOf(key).home
+  let to: string
+  if (on) {
+    if (under(from, favDir)) return false
+    to = await freePath(favDir, ref.rel.split('/').pop()!)
+  } else {
+    if (!home) return false
+    const h = joinPath(d.root, home)
+    to = await freePath(h.slice(0, h.lastIndexOf('/')), h.slice(h.lastIndexOf('/') + 1))
+  }
+  await native.fsMkdir({ path: to.slice(0, to.lastIndexOf('/')) })
+  await native.fsRename({ from, to })
+  const rel = relOf(d.root, to)
+  // every path of the work in the list: "<rel>" / "<rel>/…"
+  const swap = (v: unknown): unknown =>
+    typeof v === 'string'
+      ? v === ref.rel || v.startsWith(ref.rel + '/') ? rel + v.slice(ref.rel.length) : v
+      : Array.isArray(v)
+        ? v.map(swap)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)]))
+          : v
+  d.works = d.works.map((w) => (w.rel === ref.rel ? (swap(w) as PackWork) : w))
+  // the phone's record of the work goes along (same id)
+  const newKey = `${ref.source}|${rel}`
+  const u = editUser(key)
+  if (on) u.home = home ?? ref.rel
+  else delete u.home
+  state.works[newKey] = u
+  delete state.works[key]
+  state.ids[newKey] = id
+  delete state.ids[key]
+  saveState()
+  indexIds()
+  await native.fsWriteText({ path: cachePath(d.id), data: JSON.stringify(d) })
+  return true
+}
+
+// <dir>/<name>, or "<name> (2)" … when that is taken
+async function freePath(dir: string, name: string): Promise<string> {
+  let p = joinPath(dir, name)
+  for (let i = 2; (await native.fsStat({ path: p }).catch(() => null))?.exists; i++) p = joinPath(dir, `${name} (${i})`)
+  return p
 }

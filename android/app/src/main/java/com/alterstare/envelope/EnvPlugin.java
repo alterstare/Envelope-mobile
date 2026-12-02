@@ -253,6 +253,17 @@ public class EnvPlugin extends Plugin {
         });
     }
 
+    // A folder (or file) to a new place — 즐겨찾기 폴더. The target must not exist.
+    @PluginMethod
+    public void fsRename(PluginCall call) {
+        bg(call, () -> {
+            String from = need(call, "from"), to = need(call, "to");
+            if (Vfs.stat(to).exists) throw new IOException("EEXIST: " + to);
+            Vfs.rename(from, to);
+            call.resolve();
+        });
+    }
+
     // NAS files only (the phone's own pictures go through deleteLocal).
     @PluginMethod
     public void fsRm(PluginCall call) {
