@@ -26,7 +26,10 @@ export const APP_SUB = 'envsub:'
 // One library folder as last read.
 export interface SourceData {
   id: string
+  // Where work rels start: the folder itself, or for a folder inside an
+  // Envelope library folder that one (its pack's rels + .envelope are there).
   root: string
+  src?: string // the 라이브러리 폴더 as added (unset in caches written before = root)
   kind: 'pack' | 'scan'
   readAt: number
   packAt: number // pack's createdAt (0 = scanned)
@@ -47,7 +50,7 @@ export async function initLibrary(dir: string, list: LibrarySource[]): Promise<v
   for (const s of list) {
     try {
       const d = JSON.parse((await native.fsReadText({ path: cachePath(s.id) })).data) as SourceData
-      if (d.root === s.path) sources.set(s.id, d)
+      if ((d.src ?? d.root) === s.path) sources.set(s.id, d)
     } catch {
       // not read yet
     }
@@ -87,19 +90,40 @@ export interface ReadResult {
   works: number
 }
 
-// The pack when the folder has one, else a scan. onStep(done, total) while scanning.
+// Envelope's pack for a folder: in the folder itself, else in the nearest
+// folder above it (a folder inside an Envelope library folder) — up to the NAS
+// share / phone storage root.
+export async function findPack(path: string): Promise<{ root: string; mtime: number } | null> {
+  let p = path.replace(/\/+$/, '')
+  for (;;) {
+    const st = await native.fsStat({ path: joinPath(p, PACK_FILE) }).catch(() => null)
+    if (st?.exists) return { root: p, mtime: st.mtime }
+    if (/^\/nas\/[^/]+$/.test(p) || /^\/storage\/[^/]+(\/0)?$/.test(p) || p.split('/').length <= 2) return null
+    p = p.slice(0, p.lastIndexOf('/'))
+  }
+}
+
+// The pack when the folder (or one above it) has one, else a scan.
+// onStep(done, total) while scanning.
 export async function readSource(s: LibrarySource, onStep: (done: number, total: number) => void, force = false): Promise<ReadResult> {
-  const packPath = joinPath(s.path, PACK_FILE)
-  const st = await native.fsStat({ path: packPath }).catch(() => null)
-  let data: SourceData
-  if (st?.exists) {
-    const old = sources.get(s.id)
-    if (!force && old?.kind === 'pack' && old.packMtime === st.mtime) return { kind: 'pack', works: old.works.length }
+  const found = await findPack(s.path)
+  const old = sources.get(s.id)
+  // Same pack as last time (a folder it has no works for stays scanned until it changes).
+  if (found && !force && old && old.packMtime === found.mtime && (old.kind === 'scan' || old.root === found.root)) return { kind: old.kind, works: old.works.length }
+  let data: SourceData | null = null
+  if (found) {
     onStep(0, 0)
-    const pack = JSON.parse(await readGzipText(packPath)) as MobilePack
+    const pack = JSON.parse(await readGzipText(joinPath(found.root, PACK_FILE))) as MobilePack
     if (pack.format !== PACK_FORMAT) throw new Error('모바일 정보 파일을 읽을 수 없습니다 (형식이 다름)')
-    data = { id: s.id, root: s.path, kind: 'pack', readAt: Date.now(), packAt: pack.createdAt, packMtime: st.mtime, works: pack.works, subs: pack.subs ?? {}, groups: pack.groups ?? [] }
-  } else {
+    // A folder inside the pack's folder (or one work): only the works in it.
+    const dir = s.path.replace(/\/+$/, '')
+    const sub = found.root === dir ? '' : dir.slice(found.root.length + 1)
+    const works = sub ? pack.works.filter((w) => w.rel === sub || w.rel.startsWith(sub + '/') || w.rel.startsWith(sub + '|')) : pack.works
+    // None of them in the pack (a folder Envelope doesn't have yet) → scanned below.
+    if (works.length || !sub)
+      data = { id: s.id, root: found.root, src: s.path, kind: 'pack', readAt: Date.now(), packAt: pack.createdAt, packMtime: found.mtime, works, subs: pack.subs ?? {}, groups: pack.groups ?? [] }
+  }
+  if (!data) {
     const dirs = await findWorks(s.path)
     const works: PackWork[] = []
     for (let i = 0; i < dirs.length; i++) {
@@ -108,7 +132,7 @@ export async function readSource(s: LibrarySource, onStep: (done: number, total:
       for (const part of splitByTrackCode(w) ?? [w]) works.push(fromScan(s.path, part))
     }
     onStep(dirs.length, dirs.length)
-    data = { id: s.id, root: s.path, kind: 'scan', readAt: Date.now(), packAt: 0, packMtime: 0, works, subs: {} }
+    data = { id: s.id, root: s.path, src: s.path, kind: 'scan', readAt: Date.now(), packAt: 0, packMtime: found?.mtime ?? 0, works, subs: {} }
   }
   sources.set(s.id, data)
   indexIds()
@@ -197,6 +221,8 @@ function applyPack(sid: string, d: SourceData): void {
       edition: w.edition,
       progress: Object.fromEntries(Object.entries(w.progress).map(([k, p]) => [k, { position: p.position, duration: p.duration, at: p.at ?? 0 }])),
       offsets: { ...w.offsets },
+      coverPick: w.coverPick ?? null,
+      trackImages: { ...w.trackImages },
       // ids kept for bookmarks the phone already shows
       bookmarks: w.bookmarks.map((b) => ({
         id: old?.bookmarks.find((x) => x.groupKey === b.groupKey && Math.abs(x.position - b.position) < 0.5)?.id ?? state.nextId++,
@@ -288,7 +314,8 @@ function buildGroups(sid: string, root: string, w: PackWork, u: WorkUser, s: Set
         position: p?.position ?? 0,
         duration,
         finished: !!p && !!d && p.position >= d - FINISHED_MARGIN,
-        subOffset: u.offsets[key] ?? 0
+        subOffset: u.offsets[key] ?? 0,
+        image: u.trackImages?.[key] ? abs(root, u.trackImages[key]) : null
       }
     })
   return { groups, editions, edition }
@@ -319,7 +346,8 @@ export function listWorks(s: Settings): WorkSummary[] {
       path: abs(d.root, w.rel),
       code: w.code,
       title: w.title,
-      cover: w.cover ? abs(d.root, w.cover) : null,
+      cover: coverOf(d, w, u),
+      source: sid,
       tracks: main.length,
       duration: known.length ? known.reduce((n, g) => n + g.duration!, 0) : null,
       played: main.filter((g) => g.position > 0).length,
@@ -371,6 +399,36 @@ function find(id: number): { sid: string; d: SourceData; w: PackWork; key: strin
 
 export const workKey = (id: number): string | null => keyOfId.get(id) ?? null
 
+// 표지 (‹ › on the album cover). The pack's cover is what Envelope shows (its own pick, if it has
+// one); the phone's pick is a picture of the folder (rel).
+// The cover Envelope chooses itself: the pack's cover unless that is a pick.
+function autoCoverOf(d: SourceData, w: PackWork): string | null {
+  if (w.coverPick) return w.autoCover ? abs(d.root, w.autoCover) : null
+  return w.cover ? abs(d.root, w.cover) : null
+}
+function coverOf(d: SourceData, w: PackWork, u: WorkUser): string | null {
+  const pick = u.coverPick === undefined ? (w.coverPick ?? null) : u.coverPick
+  if (pick) return abs(d.root, pick)
+  return autoCoverOf(d, w) ?? (w.coverPick && w.images[0] ? abs(d.root, w.images[0]) : null)
+}
+export function coverChoices(id: number): { images: string[]; auto: string | null; pick: string | null; dlsite: string | null } | null {
+  const f = find(id)
+  if (!f) return null
+  const { d, w, key } = f
+  const u = userOf(key)
+  const auto = autoCoverOf(d, w)
+  const pick = u.coverPick === undefined ? (w.coverPick ?? null) : u.coverPick
+  const images = [...new Set([auto, ...w.images.map((x) => abs(d.root, x))].filter((x): x is string => !!x))]
+  return { images, auto, pick: pick ? abs(d.root, pick) : null, dlsite: null }
+}
+// a picture's rel in the work's library folder ('' = not in it)
+export function relIn(id: number, path: string): string | null {
+  const f = find(id)
+  if (!f) return null
+  const root = f.d.root.replace(/\/+$/, '')
+  return path.startsWith(root + '/') ? path.slice(root.length + 1) : null
+}
+
 export function workDetail(id: number, s: Settings): WorkDetail | null {
   const f = find(id)
   if (!f) return null
@@ -386,7 +444,7 @@ export function workDetail(id: number, s: Settings): WorkDetail | null {
     path: abs(d.root, w.rel),
     code: w.code,
     title: w.title,
-    cover: w.cover ? abs(d.root, w.cover) : null,
+    cover: coverOf(d, w, u),
     images: w.images.map((x) => abs(d.root, x)),
     editions,
     edition,

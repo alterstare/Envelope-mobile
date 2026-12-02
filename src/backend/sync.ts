@@ -62,6 +62,7 @@ export function applyLocal(key: string | null, e: MobileEdit): void {
     if (s.sePref !== undefined) u.sePref = s.sePref
     if (s.edition !== undefined) u.edition = s.edition
     if (s.groups) u.groups = s.groups.map(groupIdByName)
+    if (s.cover !== undefined) u.coverPick = s.cover
   } else if (e.op === 'progress') {
     const old = u.progress[e.groupKey]
     if (old && old.at > e.at) return
@@ -75,6 +76,12 @@ export function applyLocal(key: string | null, e: MobileEdit): void {
     if (!Object.keys(u.progress).length) u.lastGroup = null
   } else if (e.op === 'play') u.plays++
   else if (e.op === 'offset') u.offsets[e.groupKey] = e.offset
+  else if (e.op === 'image') {
+    const m = { ...u.trackImages }
+    if (e.image) m[e.groupKey] = e.image
+    else delete m[e.groupKey]
+    u.trackImages = m
+  }
   else if (e.op === 'bookmark') {
     if (e.action === 'add') {
       if (!u.bookmarks.some((b) => sameBookmark(b, e)))

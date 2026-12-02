@@ -1,10 +1,9 @@
 // window.api on the phone: the same calls the Envelope screens make to the PC
 // app's main process, answered here (library.ts / state.ts / the plugin).
 import type { Group, LibrarySource, ProgressEvent, SePref, Settings, SubLang, SubtitleText, WorkDetail, WorkSummary } from '../shared/types'
-import { native, imgUrl, thumbUrl, readBytes, isNas, joinPath, nasParts, nasPath } from './native'
-import { PACK_FILE } from '../shared/mobilePack'
+import { native, imgUrl, thumbUrl, readBytes, isNas, nasParts, nasPath } from './native'
 import type { NasConn, NasVia, OverlayConfig } from './native'
-import { appSubFile, dropSource, initLibrary, listGroups, listWorks, readSource, refOf, sourceInfo, workDetail, worksIn, APP_SUB } from './library'
+import { appSubFile, coverChoices, relIn, dropSource, findPack, initLibrary, listGroups, listWorks, readSource, refOf, sourceInfo, workDetail, worksIn, APP_SUB } from './library'
 import { decodeText, isEnvMade, langOfText, parseSubtitle } from './envcore/subtitle'
 import { extname } from './envcore/scan'
 import { userOf, saveState, state } from './state'
@@ -191,7 +190,7 @@ export const api = {
     for (const s of settings.sources) {
       const d = sourceInfo(s.id)
       // a scanned folder is read again only once Envelope has left a pack in it
-      if (d?.kind === 'scan' && !(await native.fsStat({ path: joinPath(s.path, PACK_FILE) }).catch(() => null))?.exists) continue
+      if (d?.kind === 'scan' && !(await findPack(s.path))) continue
       try {
         const before = d?.packMtime
         await readSource(s, (done, total) => emit({ jobId: 0, label: '라이브러리 스캔', done, total, state: 'running' }))
@@ -218,6 +217,13 @@ export const api = {
   // ---- per work (shared with Envelope through the folder, sync.ts) ----
   setFavorite: async (ids: number[], on: boolean): Promise<void> => ids.forEach((id) => edit(id, { op: 'work', set: { favorite: on } })),
   setRank: async (ids: number[], r: number): Promise<void> => ids.forEach((id) => edit(id, { op: 'work', set: { rank: Math.max(0, Math.min(5, r)) } })),
+  // 표지 (‹ › on the album cover; shared with Envelope like 즐겨찾기); the automatic picture = automatic
+  coverChoices: async (id: number) => coverChoices(id),
+  setCoverPick: async (id: number, path: string | null): Promise<void> => {
+    const c = coverChoices(id)
+    const rel = path && path !== c?.auto ? relIn(id, path) : null
+    edit(id, { op: 'work', set: { cover: rel } })
+  },
   setGroupMembership: async (ids: number[], g: number, on: boolean): Promise<void> =>
     ids.forEach((id) => {
       const have = userById(id).groups.map(groupName).filter((x): x is string => !!x)
@@ -249,6 +255,9 @@ export const api = {
   saveProgress: async (p: { workId: number; groupKey: string; position: number; duration?: number; at?: number }): Promise<void> =>
     edit(p.workId, { op: 'progress', groupKey: p.groupKey, position: p.position, duration: p.duration ?? null }, p.at ?? Date.now()),
   setSubOffset: async (workId: number, groupKey: string, v: number): Promise<void> => edit(workId, { op: 'offset', groupKey, offset: v }),
+  // 지금 재생: the picture last shown with a track (‹ ›)
+  setTrackImage: async (workId: number, groupKey: string, path: string | null): Promise<void> =>
+    edit(workId, { op: 'image', groupKey, image: path ? relIn(workId, path) : null }),
   addBookmark: async (workId: number, groupKey: string, position: number, name: string): Promise<number> => {
     edit(workId, { op: 'bookmark', action: 'add', groupKey, position: Math.max(0, position), name: name.trim() || '북마크' })
     return userById(workId).bookmarks.find((b) => b.groupKey === groupKey && Math.abs(b.position - position) < 0.5)?.id ?? 0

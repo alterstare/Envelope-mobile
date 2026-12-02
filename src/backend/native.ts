@@ -88,6 +88,7 @@ interface EnvPlugin {
   setTheme(o: { dark: boolean }): Promise<void>
   toast(o: { text: string }): Promise<void>
   exitApp(): Promise<void>
+  pipEnter(): Promise<void>
   cacheInfo(): Promise<{ bytes: number; files: number }>
   clearCache(): Promise<void>
   openUrl(o: { url: string }): Promise<void> // https only, in the browser
@@ -104,6 +105,7 @@ interface EnvPlugin {
   overlayPermission(): Promise<OverlayState>
   addListener(ev: 'back' | 'resume' | 'pause', cb: () => void): Promise<PluginListenerHandle>
   addListener(ev: 'player', cb: (s: PlayerState) => void): Promise<PluginListenerHandle>
+  addListener(ev: 'pip', cb: (s: { on: boolean }) => void): Promise<PluginListenerHandle>
   addListener(ev: 'overlay', cb: (s: OverlayState) => void): Promise<PluginListenerHandle>
   addListener(ev: 'sleep', cb: (s: { mode: string; endsAt: number }) => void): Promise<PluginListenerHandle>
   addListener(ev: 'error', cb: (s: { message: string }) => void): Promise<PluginListenerHandle>

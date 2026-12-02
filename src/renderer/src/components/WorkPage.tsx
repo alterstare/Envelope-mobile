@@ -7,6 +7,7 @@ import {
   GraphicEqIcon,
   HistoryIcon,
   KeyboardArrowLeftIcon,
+  KeyboardArrowRightIcon,
   LibraryMusicIcon,
   PauseIcon,
   PlayArrowIcon,
@@ -15,7 +16,7 @@ import {
 } from './icons'
 import { Confirm, Dropdown, FavButton, GroupButton, Stars, TagLine } from './ui'
 import { contentLabels, trackLabel } from '../workInfo'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export function versionLabel(v: TrackVersion): string {
   const se = v.se === 'on' ? 'SE 포함' : v.se === 'off' ? 'SE 제외' : ''
@@ -97,6 +98,53 @@ function Section({ w, title, groups }: { w: WorkDetail; title?: string; groups: 
         <TrackRow key={g.key} w={w} g={g} n={i + 1} current={now?.work.id === w.id && now.groupKey === g.key} playing={playing} />
       ))}
     </>
+  )
+}
+
+// 표지: ‹ n / N › on the cover's top right (지금 재생's picture buttons) — the
+// picture shown last is the work's cover (library, album, LP; shared with the PC)
+function CoverSwitch({ w }: { w: WorkDetail }): JSX.Element | null {
+  const [c, setC] = useState<Awaited<ReturnType<typeof window.api.coverChoices>>>(null)
+  useEffect(() => {
+    void window.api.coverChoices(w.id).then(setC)
+  }, [w.id])
+  if (!c || c.images.length < 2) return null
+  const at = Math.max(0, c.images.indexOf(w.cover ?? ''))
+  const step = (d: number): void => {
+    const path = c.images[(at + d + c.images.length) % c.images.length]
+    useStore.getState().patchWork(w.id, { cover: path })
+    void window.api.setCoverPick(w.id, path)
+  }
+  return (
+    <div className="stage-tools flat-group cover-tools">
+      <button className="mini icon" title="이전 표지" onClick={() => step(-1)}>
+        <KeyboardArrowLeftIcon />
+      </button>
+      <span className="img-count">
+        {at + 1} / {c.images.length}
+      </span>
+      <button className="mini icon" title="다음 표지" onClick={() => step(1)}>
+        <KeyboardArrowRightIcon />
+      </button>
+    </div>
+  )
+}
+
+// 지금 재생 › 목록: the playing work's tracks (the work page's rows), the
+// playing one scrolled into view when the list opens
+export function TrackList({ w }: { w: WorkDetail }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const b = box.current
+    const el = b?.querySelector<HTMLElement>('.trow.current')
+    if (b && el) b.scrollTop = el.offsetTop - b.clientHeight / 2 + el.offsetHeight / 2
+  }, [])
+  return (
+    <div className="ttable now-tracks" ref={box}>
+      <Section w={w} groups={w.groups.filter((g) => g.role === 'main')} />
+      <Section w={w} title="부록" groups={w.groups.filter((g) => g.role === 'extra')} />
+      <Section w={w} title="샘플" groups={w.groups.filter((g) => g.role === 'sample')} />
+    </div>
   )
 }
 
@@ -201,7 +249,10 @@ export default function WorkPage(): JSX.Element | null {
     <div className="workpage mwork">
       {coverUrl && <div className="mw-bg" style={{ backgroundImage: `url("${coverUrl}")` }} />}
       {top}
-      <div className="mw-cover">{coverUrl ? <img src={coverUrl} alt="" draggable={false} /> : <div className="cover-box-ph"><LibraryMusicIcon /></div>}</div>
+      <div className="mw-cover">
+        {coverUrl ? <img src={coverUrl} alt="" draggable={false} /> : <div className="cover-box-ph"><LibraryMusicIcon /></div>}
+        <CoverSwitch w={w} />
+      </div>
       <h1 className="mw-title selectable">{w.title}</h1>
       {(w.circle || w.voices.length > 0) && (
         <div className="mw-people">

@@ -101,6 +101,7 @@ export interface WorkSummary {
   code: string | null // RJ01234567
   title: string // repaired
   cover: string | null
+  source?: string // the 라이브러리 폴더 it is in (설정의 id; 폴더 분류)
   tracks: number // main tracks of the shown edition
   duration: number | null // seconds, sum of those tracks
   played: number // tracks started
@@ -156,6 +157,7 @@ export interface TrackGroup {
   duration: number | null
   finished: boolean
   subOffset: number // s, added to subtitle times
+  image?: string | null // 지금 재생: the picture last shown with this track (‹ ›)
   originalTitle?: string // when a translated name is shown
 }
 

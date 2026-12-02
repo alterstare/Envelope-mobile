@@ -51,6 +51,15 @@ function versionOf(g: TrackGroup, id?: number): TrackVersion {
 
 // Start a track of a work (its chosen version unless `versionId`), resuming
 // where it was left; `at` overrides the start point.
+// 지금 재생: the picture last shown with a track (‹ ›) comes back with it;
+// a track without one keeps the picture on screen
+export function trackImage(work: WorkDetail, groupKey: string): { imgIndex?: number } {
+  const saved = work.groups.find((x) => x.key === groupKey)?.image
+  const images = work.images.length ? work.images : work.cover ? [work.cover] : []
+  const i = saved ? images.indexOf(saved) : -1
+  return i >= 0 ? { imgIndex: i } : {}
+}
+
 export async function play(work: WorkDetail, groupKey: string, opts: { versionId?: number; at?: number; autoplay?: boolean } = {}): Promise<void> {
   const g = groupOf(work, groupKey)
   if (!g) return
@@ -60,7 +69,8 @@ export async function play(work: WorkDetail, groupKey: string, opts: { versionId
   const index = list.indexOf(g)
   const v = versionOf(g, opts.versionId)
   const start = opts.at ?? (resumeOn() && g.position > RESUME_MIN && !g.finished ? g.position : 0)
-  set({ now: { work, groupKey, trackId: v.id }, time: start, duration: v.duration ?? g.duration ?? 0, subs: null, imgIndex: 0 })
+  st().addTab(work.id) // played straight from the library: its LP too
+  set({ now: { work, groupKey, trackId: v.id }, time: start, duration: v.duration ?? g.duration ?? 0, subs: null, imgIndex: 0, ...trackImage(work, groupKey) })
   await native.playerLoad({
     items: list.map((x, i) => {
       const xv = x.versions.find((y) => y.id === queue[i].trackId) ?? x.versions[0]
@@ -241,7 +251,7 @@ export function onPlayerState(p: PlayerState): void {
   if (!e) return
   if (e.groupKey !== n.groupKey) {
     // moved on by itself (end of track) or by the notification's buttons
-    set({ now: { ...n, groupKey: e.groupKey, trackId: e.trackId }, imgIndex: 0 })
+    set({ now: { ...n, groupKey: e.groupKey, trackId: e.trackId }, ...trackImage(n.work, e.groupKey) })
     void loadSubs(n.work, e.groupKey, e.trackId)
   }
   const wasPlaying = st().playing
@@ -264,7 +274,7 @@ export async function restore(): Promise<void> {
   const e = queue[p.index]
   if (!e) return
   counted = w.id
-  set({ now: { work: w, groupKey: e.groupKey, trackId: e.trackId }, time: p.position, duration: p.duration, playing: p.playing })
+  set({ now: { work: w, groupKey: e.groupKey, trackId: e.trackId }, time: p.position, duration: p.duration, playing: p.playing, ...trackImage(w, e.groupKey) })
   void loadSubs(w, e.groupKey, e.trackId)
   queue.forEach((q, i) => {
     const g = groupOf(w, q.groupKey)

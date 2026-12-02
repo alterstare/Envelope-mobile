@@ -60,6 +60,8 @@ public class EnvPlugin extends Plugin {
     protected void handleOnPause() {
         super.handleOnPause();
         notifyListeners("pause", new JSObject());
+        // PIP pauses the activity but it stays on screen (its own subtitles)
+        if (android.os.Build.VERSION.SDK_INT >= 24 && getActivity().isInPictureInPictureMode()) return;
         PlaybackService p = PlaybackService.instance;
         if (p != null) p.setAppVisible(false);
     }
@@ -376,6 +378,35 @@ public class EnvPlugin extends Plugin {
         String text = call.getString("text", "");
         getActivity().runOnUiThread(() -> Toast.makeText(getContext(), text, Toast.LENGTH_SHORT).show());
         call.resolve();
+    }
+
+    // PIP (LP bar): the app shrinks to a small 16:9 window over other apps,
+    // showing 지금 재생's picture and subtitles (JS gets "pip").
+    @PluginMethod
+    public void pipEnter(PluginCall call) {
+        if (android.os.Build.VERSION.SDK_INT < 26) {
+            call.reject("PIP는 Android 8 이상에서만 됩니다.");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                boolean ok = getActivity().enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(new android.util.Rational(16, 9)).build());
+                if (ok) call.resolve();
+                else call.reject("PIP를 열 수 없습니다.");
+            } catch (Exception e) {
+                call.reject("PIP를 열 수 없습니다. 휴대폰 설정에서 Envelope의 PIP 모드를 켜 주세요.");
+            }
+        });
+    }
+
+    void emitPip(boolean on) {
+        JSObject o = new JSObject();
+        o.put("on", on);
+        notifyListeners("pip", o);
+        PlaybackService p = PlaybackService.instance;
+        // PIP closed (not opened back to full) → the app is gone from the screen
+        if (p != null) p.setAppVisible(on || getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED));
     }
 
     @PluginMethod

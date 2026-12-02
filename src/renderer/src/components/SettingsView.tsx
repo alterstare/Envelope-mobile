@@ -313,8 +313,11 @@ export default function SettingsView(): JSX.Element | null {
   if (!s) return null
   const save = (p: Partial<Settings>): void => void st().saveSettings(p)
   const scanning = scan?.state === 'running'
+  // The folder list reads the store's settings: re-read them after the backend
+  // changed `sources` (else a removed folder stayed listed with 작품 0).
   const after = async (r: { ok: boolean; message: string }): Promise<void> => {
     st().showToast(r)
+    await st().loadSettings()
     await st().loadWorks()
     await st().loadGroups()
   }
@@ -345,7 +348,7 @@ export default function SettingsView(): JSX.Element | null {
       <section>
         <h3>라이브러리 폴더</h3>
         <div className="hint set-hint">
-          PC의 Envelope가 폴더에 모바일 정보 파일(.envelope)을 남겨 두었으면 그것을 읽습니다 — 복구 · 번역한 이름, DLsite 정보, 프로그램 안의 자막까지 PC와 같습니다. 없으면 폴더를 직접 읽습니다.
+          PC의 Envelope가 폴더(또는 그 위 폴더)에 모바일 정보 파일(.envelope)을 남겨 두었으면 그것을 읽습니다 — 복구 · 번역한 이름, DLsite 정보, 프로그램 안의 자막까지 PC와 같습니다. 없으면 폴더를 직접 읽습니다.
         </div>
         <div className="dirs">
           {s.sources.map((x) => (
@@ -518,6 +521,7 @@ export default function SettingsView(): JSX.Element | null {
             const id = removing.id
             setRemoving(null)
             await window.api.removeSource(id)
+            await st().loadSettings()
             await st().loadWorks()
             await st().loadGroups()
           }}

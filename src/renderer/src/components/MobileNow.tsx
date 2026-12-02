@@ -8,6 +8,7 @@ import type { JSX } from 'react'
 import { useStore } from '../store'
 import { next, prev, skip, toggle } from '../player'
 import { Lyrics, Stage, SubBar, SubsToggle } from './NowView'
+import { TrackList } from './WorkPage'
 import { RateControl, SeekBar, SleepControl } from './NowBar'
 import { BookmarkButton } from './Bookmarks'
 import { FavButton, GroupButton, Popover, SHEET_MS, useAnchor, useExit, useCoverColour } from './ui'
@@ -21,6 +22,7 @@ import {
   KeyboardArrowDownIcon,
   LibraryMusicIcon,
   LyricsIcon,
+  QueueMusicIcon,
   MoreHorizIcon,
   PauseIcon,
   PlayArrowIcon,
@@ -74,6 +76,7 @@ function Utility({ lyr, setLyr }: { lyr: boolean; setLyr: (b: boolean) => void }
   const s = useStore((x) => x.settings)
   const save = useStore((x) => x.saveSettings)
   const repeat = s?.repeat ?? 'off'
+  const list = useStore((x) => x.trackList)
   return (
     <div className="mn-util">
       <div className="flat-group">
@@ -91,8 +94,20 @@ function Utility({ lyr, setLyr }: { lyr: boolean; setLyr: (b: boolean) => void }
       <div className="flat-group">
         <BookmarkButton className="tb" />
         <SubsToggle />
-        <button className={`mini icon tb ${lyr ? 'on' : ''}`} title={lyr ? '전체 자막 닫기' : '전체 자막 열기'} onClick={() => setLyr(!lyr)}>
+        <button
+          className={`mini icon tb ${lyr ? 'on' : ''}`}
+          title={lyr ? '전체 자막 닫기' : '전체 자막 열기'}
+          onClick={() => (setLyr(!lyr), useStore.setState({ trackList: false }))}
+        >
           <LyricsIcon />
+        </button>
+        {/* 목록 (the PC's): the work's tracks in the picture's place */}
+        <button
+          className={`mini icon tb ${list ? 'on' : ''}`}
+          title={list ? '트랙 목록 닫기' : '트랙 목록 열기'}
+          onClick={() => (useStore.setState({ trackList: !list }), !list && setLyr(false))}
+        >
+          <QueueMusicIcon />
         </button>
         <OverlayButton className="tb" />
         <OverlayLock className="tb" />
@@ -169,6 +184,9 @@ export default function MobileNow(): JSX.Element {
   const [lyr, setLyr] = useState(false) // 전체 자막 in place of the picture
   const lyrEx = useExit(lyr, SHEET_MS) // slides up in / down out
   useBack(lyr, () => setLyr(false))
+  const list = useStore((s) => s.trackList) // 목록, the same place
+  const listEx = useExit(list, SHEET_MS)
+  useBack(list, () => useStore.setState({ trackList: false }))
   const w = now.work
   const g = w.groups.find((x) => x.key === now.groupKey)
   const fav = works.find((x) => x.id === w.id)?.favorite ?? w.favorite
@@ -189,9 +207,9 @@ export default function MobileNow(): JSX.Element {
         </header>
 
         {/* the picture, or the full subtitles in its place; ♥ shows on hover */}
-        <div className={`mn-art ${lyr ? 'lyr' : ''}`}>
+        <div className={`mn-art ${lyr || list ? 'lyr' : ''}`}>
           <Stage />
-          {!lyr && (
+          {!lyr && !list && (
             <div className={`art-tools flat-group ${fav || groupIds.length ? 'keep' : ''}`}>
               <GroupButton id={w.id} groupIds={groupIds} />
               <FavButton id={w.id} on={fav} />
@@ -201,6 +219,11 @@ export default function MobileNow(): JSX.Element {
             <div className={`mn-art-lyrics tinted ${lyrEx.leaving ? 'leaving' : ''}`} style={lyricsTheme(colour)}>
               <SubBar />
               <Lyrics />
+            </div>
+          )}
+          {listEx.mounted && (
+            <div className={`mn-art-lyrics mn-art-tracks tinted ${listEx.leaving ? 'leaving' : ''}`} style={lyricsTheme(colour)}>
+              <TrackList w={w} />
             </div>
           )}
         </div>

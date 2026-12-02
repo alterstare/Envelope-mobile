@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 import { useStore } from '../store'
 import { native } from '../../../backend/native'
-import { ClosedCaptionDisabledIcon, ClosedCaptionIcon, LockIcon, LockOpenIcon } from './icons'
+import { ClosedCaptionDisabledIcon, ClosedCaptionIcon, LockIcon, LockOpenIcon, SubtitlesIcon } from './icons'
 import { Confirm } from './ui'
 
 // The window's look from 설정 › 떠 있는 자막 goes along with every switch-on.
@@ -29,6 +29,24 @@ export function setOverlayLock(locked: boolean): void {
   void native.overlaySet({ locked })
 }
 
+// Asks for "다른 앱 위에 표시" through Android's settings page, then goes on.
+function OverlayAsk({ onClose, onAllowed }: { onClose: () => void; onAllowed: () => Promise<void> }): JSX.Element {
+  return (
+    <Confirm
+      title="다른 앱 위에 표시 권한이 필요합니다"
+      body="떠 있는 자막은 다른 앱을 쓰는 동안 그 위에 자막만 작게 띄웁니다. 다음 화면에서 Envelope의 '다른 앱 위에 표시'를 허용한 뒤 돌아오세요."
+      ok="설정 열기"
+      onCancel={onClose}
+      onOk={async () => {
+        onClose()
+        const r = await native.overlayPermission()
+        useStore.setState({ overlay: r })
+        if (r.allowed) await onAllowed()
+      }}
+    />
+  )
+}
+
 // The switch (지금 재생 utility row): asks for the permission when it isn't there.
 export function OverlayButton({ className }: { className?: string }): JSX.Element {
   const o = useStore((s) => s.overlay)
@@ -42,20 +60,25 @@ export function OverlayButton({ className }: { className?: string }): JSX.Elemen
       >
         {o.enabled ? <ClosedCaptionIcon /> : <ClosedCaptionDisabledIcon />}
       </button>
-      {ask && (
-        <Confirm
-          title="다른 앱 위에 표시 권한이 필요합니다"
-          body="떠 있는 자막은 다른 앱을 쓰는 동안 그 위에 자막만 작게 띄웁니다. 다음 화면에서 Envelope의 '다른 앱 위에 표시'를 허용한 뒤 돌아오세요."
-          ok="설정 열기"
-          onCancel={() => setAsk(false)}
-          onOk={async () => {
-            setAsk(false)
-            const r = await native.overlayPermission()
-            useStore.setState({ overlay: r })
-            if (r.allowed) await setOverlay(true)
-          }}
-        />
-      )}
+      {ask && <OverlayAsk onClose={() => setAsk(false)} onAllowed={() => setOverlay(true)} />}
+    </>
+  )
+}
+
+// 최소화 (LP bar): 떠 있는 자막 on and the app behind — only the subtitles stay.
+export function SubsOnlyButton(): JSX.Element {
+  const o = useStore((s) => s.overlay)
+  const [ask, setAsk] = useState(false)
+  const go = async (): Promise<void> => {
+    if (!o.enabled) await native.overlaySet({ enabled: true, ...look() })
+    await native.exitApp()
+  }
+  return (
+    <>
+      <button className="mini icon" title="최소화 (자막만 남기기)" onClick={() => (o.allowed ? void go() : setAsk(true))}>
+        <SubtitlesIcon />
+      </button>
+      {ask && <OverlayAsk onClose={() => setAsk(false)} onAllowed={go} />}
     </>
   )
 }

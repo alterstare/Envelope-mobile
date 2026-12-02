@@ -45,6 +45,13 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    @Override
+    public void onPictureInPictureModeChanged(boolean on, android.content.res.Configuration conf) {
+        super.onPictureInPictureModeChanged(on, conf);
+        EnvPlugin p = EnvPlugin.instance;
+        if (p != null) p.emitPip(on);
+    }
+
     // Notification permission (asked at the first play) denied → say once
     // where the controls went.
     @Override

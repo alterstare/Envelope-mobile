@@ -11,9 +11,10 @@ import {
   CheckIcon,
   CloseIcon,
   FavoriteIcon,
+  FavoriteOutlineIcon,
   FolderOpenIcon,
-  SettingsIcon,
   GridViewIcon,
+  LabelIcon,
   LibraryMusicIcon,
   PlayArrowIcon,
   SearchIcon,
@@ -24,6 +25,7 @@ import {
 import { Caret, Check, Cover, FavButton, GroupButton, Pager, Stars, TagLine } from './ui'
 import FloatSearch from './FloatSearch'
 import { Sheet } from './SettingsView'
+import { LibraryFab, SelBox, SelectBar, usePullRefresh, useSelection } from './libraryTools'
 
 const CHIP_GAP = 17 // px between chips (the divider sits in the middle)
 const SORTS: [LibSort, string][] = [
@@ -77,6 +79,7 @@ function tick(m: Record<string, boolean>, k: string, on: boolean): Record<string
 }
 
 function passes(w: WorkSummary, f: LibFilter): boolean {
+  if (w.source && f.folders[w.source] === false) return false
   if (f.favorites && !w.favorite) return false
   if (!f.listen[listenState(w)]) return false
   if (f.voice[w.content.voice] === false) return false
@@ -147,11 +150,17 @@ function Meta({ w }: { w: WorkSummary }): JSX.Element {
 const ART_REF_W = 361.5
 
 // Card: picture (with 즐겨찾기 / 그룹 on its top edge, 재생 bottom right) → title → meta → tags → 평점.
-function Tile({ w, nowId }: { w: WorkSummary; nowId?: number }): JSX.Element {
+// sel: undefined = not selecting, else whether this card is ticked
+function Tile({ w, nowId, sel }: { w: WorkSummary; nowId?: number; sel?: boolean }): JSX.Element {
   const open = useStore((s) => s.openWork)
   const done = listenState(w) === 'done'
   return (
-    <div data-wid={w.id} className={`tile ${nowId === w.id ? 'now' : ''} ${w.tags.length ? '' : 'no-tags'}`} onClick={() => void open(w.id)}>
+    <div
+      data-wid={w.id}
+      className={`tile ${nowId === w.id ? 'now' : ''} ${w.tags.length ? '' : 'no-tags'} ${sel === undefined ? '' : sel ? 'sel-mode sel-on' : 'sel-mode'}`}
+      onClick={() => void open(w.id)}
+    >
+      {sel !== undefined && <SelBox on={sel} />}
       <Art path={w.cover}>
         {done && (
           <span className="badge-done">
@@ -186,11 +195,12 @@ function Tile({ w, nowId }: { w: WorkSummary; nowId?: number }): JSX.Element {
   )
 }
 
-function Row({ w, nowId }: { w: WorkSummary; nowId?: number }): JSX.Element {
+function Row({ w, nowId, sel }: { w: WorkSummary; nowId?: number; sel?: boolean }): JSX.Element {
   const open = useStore((s) => s.openWork)
   const st = listenState(w)
   return (
-    <div data-wid={w.id} className={`lrow ${nowId === w.id ? 'now' : ''}`} onClick={() => void open(w.id)}>
+    <div data-wid={w.id} className={`lrow ${nowId === w.id ? 'now' : ''} ${sel === undefined ? '' : sel ? 'sel-mode sel-on' : 'sel-mode'}`} onClick={() => void open(w.id)}>
+      {sel !== undefined && <SelBox on={sel} />}
       {/* cover = the play button (row hover shows it, cover hover turns it purple);
           the rest of the row opens the album */}
       <button
@@ -372,6 +382,30 @@ export default function Library(): JSX.Element {
     useStore.setState({ libPage: { key: pageKey, page: p } })
     if (homeRef.current) homeRef.current.scrollTop = 0
   }
+  // Halftone 모바일's library tools: pull at the top = 새로고침 (later pages:
+  // the previous page), past the bottom = the next page; the + menu; 작품 선택
+  const pager = { page, lastPage, onPage: setPage }
+  const refresh = async (): Promise<void> => {
+    setPage(0)
+    const st = useStore.getState()
+    await window.api.refreshPacks()
+    await Promise.all([st.loadWorks(), st.loadGroups()])
+  }
+  const sel = useSelection()
+  const ptrSpinner = usePullRefresh(homeRef, refresh, pager, !!settings?.sources.length)
+  const [groupSheet, setGroupSheet] = useState(false)
+  const [newGroup, setNewGroup] = useState('')
+  const picked = works.filter((w) => sel.selected.has(w.id))
+  const allFav = picked.length > 0 && picked.every((w) => w.favorite)
+  const favPicked = async (): Promise<void> => {
+    const ids = picked.map((w) => w.id)
+    await window.api.setFavorite(ids, !allFav)
+    for (const id of ids) useStore.getState().patchWork(id, { favorite: !allFav })
+  }
+  const groupPicked = async (g: number, on: boolean): Promise<void> => {
+    await window.api.setGroupMembership(picked.map((w) => w.id), g, on)
+    await Promise.all([loadWorks(), useStore.getState().loadGroups()])
+  }
   const favCount = works.filter((w) => w.favorite).length
   const filtered = !!query.trim() || JSON.stringify(filter) !== JSON.stringify(ALL_FILTER)
 
@@ -460,9 +494,76 @@ export default function Library(): JSX.Element {
   const listenActive = !Object.values(filter.listen).every(Boolean)
   const langActive = Object.values(filter.content).includes(false) || Object.values(filter.voice).includes(false)
   const ageActive = !Object.values(filter.age).every(Boolean)
-  const anyFilter = listenActive || langActive || ageActive || groupActive
+  // 폴더 분류: the 라이브러리 폴더 of 설정, with their works
+  const sources = settings?.sources ?? []
+  const folderCount = (id: string): number => works.filter((w) => w.source === id).length
+  const folderChecks = (
+    <>
+      {sources.map((s) => (
+        <Check key={s.id} checked={filter.folders[s.id] !== false} onChange={(b) => setFilter({ folders: tick(filter.folders, s.id, b) })}>
+          {s.path.split('/').filter(Boolean).pop() ?? s.path} <span className="hint">{folderCount(s.id)}</span>
+        </Check>
+      ))}
+    </>
+  )
+  const folderActive = sources.some((s) => filter.folders[s.id] === false)
+  const anyFilter = listenActive || langActive || ageActive || groupActive || folderActive
+  const selOf = (id: number): boolean | undefined => (sel.selecting ? sel.selected.has(id) : undefined)
   return (
-    <div className={`home ${oneCol ? 'one-col' : ''} ${compactCards ? 'compact-cards' : ''}`} ref={homeRef} onScroll={(e) => !restoring.current && saveAnchor(e.currentTarget)}>
+    <div
+      className={`home ${oneCol ? 'one-col' : ''} ${compactCards ? 'compact-cards' : ''}`}
+      ref={homeRef}
+      onScroll={(e) => !restoring.current && saveAnchor(e.currentTarget)}
+      onClickCapture={sel.capture}
+    >
+      {ptrSpinner}
+      <LibraryFab active={!sel.selecting} scrollRef={homeRef} onRefresh={() => void refresh()} onSelect={sel.start} pager={pager} />
+      {sel.selecting && (
+        <SelectBar
+          count={sel.selected.size}
+          onAll={() => sel.setAll(shown.map((w) => w.id))}
+          onNone={sel.clear}
+          onClose={sel.stop}
+          action={
+            <>
+              <button className="sel-btn" title={allFav ? '즐겨찾기 해제' : '즐겨찾기에 추가'} disabled={!picked.length} onClick={() => void favPicked()}>
+                {allFav ? <FavoriteIcon className="fav-ico" /> : <FavoriteOutlineIcon />}
+              </button>
+              <button className="sel-btn" title="그룹" disabled={!picked.length} onClick={() => setGroupSheet(true)}>
+                <LabelIcon />
+              </button>
+            </>
+          }
+        />
+      )}
+      {groupSheet && sel.selecting && (
+        <Sheet title={`그룹 · ${picked.length}개 작품`} onClose={() => setGroupSheet(false)}>
+          <div className="filter-sheet">
+            {groups.length === 0 && <div className="hint panel-hint">아래에 이름을 넣어 그룹을 만드세요.</div>}
+            {groups.map((g) => {
+              const on = picked.length > 0 && picked.every((w) => w.groupIds.includes(g.id))
+              return (
+                <Check key={g.id} checked={on} onChange={(b) => void groupPicked(g.id, b)}>
+                  {g.name} <span className="hint">{g.count}</span>
+                </Check>
+              )
+            })}
+            <form
+              className="sel-group-new"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const name = newGroup.trim()
+                if (!name) return
+                await window.api.createGroup(name, picked.map((w) => w.id))
+                setNewGroup('')
+                await Promise.all([loadWorks(), useStore.getState().loadGroups()])
+              }}
+            >
+              <input className="field" value={newGroup} placeholder="새 그룹 이름" enterKeyHint="done" onChange={(e) => setNewGroup(e.target.value)} />
+            </form>
+          </div>
+        </Sheet>
+      )}
       <FloatSearch
         scroller={homeRef}
         anchor={searchRowRef}
@@ -477,9 +578,6 @@ export default function Library(): JSX.Element {
       <div className="home-head">
         <div className="home-top">
           <div className="badge">Voice</div>
-          <button className="mini icon" title="설정" onClick={() => useStore.getState().setView('settings')}>
-            <SettingsIcon />
-          </button>
         </div>
         <h1>라이브러리</h1>
         {/* the search box alone; 정렬 = the sort icon at its right end (Sorta 모바일) */}
@@ -534,8 +632,8 @@ export default function Library(): JSX.Element {
           <button className={`chip ${filter.favorites ? 'active' : ''}`} onClick={() => setFilter({ favorites: !filter.favorites })}>
             <FavoriteIcon className="fav-ico" /> 즐겨찾기 {favCount}
           </button>
-          {/* 분류: 듣기 상태 · 언어 · 연령 · 그룹 in a sheet */}
-          <button className={`chip icon ${anyFilter ? 'active' : ''}`} title="분류 (듣기 상태 · 언어 · 연령 · 그룹)" onClick={() => setFilterOpen(true)}>
+          {/* 분류: 듣기 상태 · 언어 · 연령 · 그룹 · 폴더 in a sheet */}
+          <button className={`chip icon ${anyFilter ? 'active' : ''}`} title="분류 (듣기 상태 · 언어 · 연령 · 그룹 · 폴더)" onClick={() => setFilterOpen(true)}>
             <AddIcon />
           </button>
         </div>
@@ -574,6 +672,10 @@ export default function Library(): JSX.Element {
               <h4>그룹 분류</h4>
               {groupChecks}
             </section>
+            <section>
+              <h4>폴더 분류</h4>
+              {folderChecks}
+            </section>
           </div>
         </Sheet>
       )}
@@ -585,7 +687,7 @@ export default function Library(): JSX.Element {
           </div>
         </div>
       )}
-      {!filtered && <Shelf works={works} nowId={nowId} />}
+      {!filtered && !sel.selecting && <Shelf works={works} nowId={nowId} />}
       {filtered || works.some((w) => listenState(w) === 'listening') ? (
         <h2 className="list-head">{filtered ? `작품 ${list.length}` : '모든 작품'}</h2>
       ) : null}
@@ -593,13 +695,13 @@ export default function Library(): JSX.Element {
         layout === 'grid' ? (
           <div className="tiles">
             {shown.map((w) => (
-              <Tile key={w.id} w={w} nowId={nowId} />
+              <Tile key={w.id} w={w} nowId={nowId} sel={selOf(w.id)} />
             ))}
           </div>
         ) : (
           <div className="lrows">
             {shown.map((w) => (
-              <Row key={w.id} w={w} nowId={nowId} />
+              <Row key={w.id} w={w} nowId={nowId} sel={selOf(w.id)} />
             ))}
           </div>
         )

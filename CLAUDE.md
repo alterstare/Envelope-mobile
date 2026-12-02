@@ -2,8 +2,8 @@
 
 Android app (Capacitor 8 + React + TS + zustand, same setup as Sorta 모바일) for
 **Envelope** (PC, `Desktop/code/doujin_player`): the doujin voice player on a phone.
-Main feature: **떠 있는 자막** — only the subtitle lines float over other apps (no
-picture-in-picture). Commits: subject-only, **no Claude trailer**.
+Main feature: **떠 있는 자막** — only the subtitle lines float over other apps
+(PIP from the LP bar too, since 2026-12-03). Commits: subject-only, **no Claude trailer**.
 
 ## How it works
 
@@ -13,7 +13,9 @@ picture-in-picture). Commits: subject-only, **no Claude trailer**.
   for seeking (WebDAV Range, SMB read at offset).
 - A folder with Envelope's **모바일 정보 파일** `.envelope/mobile.envpack` (gzip JSON,
   `src/shared/mobilePack.ts` — **must stay identical in the Envelope repo**) is read
-  from it; else scanned with Envelope's own scan ported to the plugin's readdir
+  from it — also the pack of the nearest folder ABOVE it (a folder inside an Envelope
+  library folder: `findPack`, source `root` = the pack's folder, its works under the
+  added folder only; none there → scanned); else scanned with Envelope's own scan ported to the plugin's readdir
   (`src/backend/envcore/` — no 뷁어 repair, no length probe). Cached as
   `<filesDir>/library-<source>.json`; packs re-read at start when their mtime changes,
   scans only on 다시 읽기.
@@ -51,9 +53,26 @@ picture-in-picture). Commits: subject-only, **no Claude trailer**.
 ## UI (`src/renderer/src`)
 
 Envelope's renderer files copied (styles.css + env.css untouched, `mobile.css` after
-them) — the phone is always Envelope's "small window" (Spotify mobile). Removed: LP
-tabs, file tools, editor, auto subtitles, context menus, volume. 설정 = round icon at
-the library head's top right. Android back: `touch.ts` stack → App `back()`; on the
+them) — the phone is always Envelope's "small window" (Spotify mobile). Removed: file
+tools, editor, auto subtitles, context menus, volume.
+2026-11-29: **LP bar** on the right (`LpTabs.tsx`, the PC small window's 38px bar /
+58px records): at its bottom the small window's `.lp-foot` — 설정 · PIP · 최소화
+(자막만) — and the records stack up from right above it (1번 lowest),
+tap = open + ready the player paused, × on the record on screen; tabs (works opened
+or played) in localStorage `env-tabs`. **Library tools from Halftone 모바일**
+(`libraryTools.tsx`): pull down at the top = 새로고침 (refreshPacks + list; on a later
+page = previous page), pull up past the bottom = next page, round + at the bottom
+right (새로고침 · 작품 선택 · 페이지 이동), 작품 선택 bar (즐겨찾기 · 그룹 sheet).
+**폴더 분류** in the 분류 sheet (설정's 라이브러리 폴더, `WorkSummary.source`). Card play
+button = the album page's (52px × 0.85). 지금 재생 › **목록** (queue_music, the PC's):
+the work's tracks in the picture's place (store `trackList`). **표지**: ‹ n / N › on
+the album cover's top right (지금 재생's buttons, `CoverSwitch`) — the picture shown last
+is the cover: a `work` edit `set.cover` (folder picture rel; state `coverPick`, unset =
+the pack's `coverPick`). 지금 재생's ‹ › remember the picture per track (`{op:'image'}`,
+state `trackImages`, `TrackGroup.image`; player `trackImage`), shared with the PC. **PIP** (`enterPip`): 지금 재생 opened, then `pipEnter` (16:9); MainActivity's
+`onPictureInPictureModeChanged` → `pip` event → `.app.pip` shows only the `.stage`
+(picture + subtitles); app counts as on screen in PIP (`setAppVisible`). **최소화 (자막만)**
+(`SubsOnlyButton`): 떠 있는 자막 on (asks the permission) + `exitApp`. Android back: `touch.ts` stack → App `back()`; on the
 library the app goes behind (`exitApp` = moveTaskToBack, playback stays).
 
 ## Build / test

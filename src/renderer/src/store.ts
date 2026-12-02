@@ -1,5 +1,5 @@
-// Screen state (Envelope's store, trimmed for the phone: no LP tabs, file
-// tools, window modes or Halftone embedding; settings save at once).
+// Screen state (Envelope's store, trimmed for the phone: no file tools,
+// window modes or Halftone embedding; settings save at once).
 import { create } from 'zustand'
 import type { Group, ProgressEvent, Settings, SubtitleText, WorkDetail, WorkSummary } from '../../shared/types'
 import type { OverlayState } from '../../backend/native'
@@ -39,6 +39,7 @@ export interface LibFilter {
   age: Record<'r18' | 'general' | 'unknown', boolean> // 연령 분류
   groups: number[] | null // null = all; [] + ungrouped
   ungrouped: boolean
+  folders: Record<string, boolean> // 폴더 분류: 라이브러리 폴더 (source id; missing = shown)
 }
 
 export const ALL_FILTER: LibFilter = {
@@ -48,7 +49,8 @@ export const ALL_FILTER: LibFilter = {
   voice: {},
   age: { r18: true, general: true, unknown: true },
   groups: null,
-  ungrouped: true
+  ungrouped: true,
+  folders: {}
 }
 
 export interface State {
@@ -68,6 +70,8 @@ export interface State {
   imgIndex: number
   subs: Subs | null
   editing: boolean // (the PC's subtitle editor; never on the phone)
+  trackList: boolean // 지금 재생: the work's tracks in place of the picture
+  tabs: number[] // LP 탭: works opened or played (1번 first)
   scan: ProgressEvent | null
   overlay: OverlayState // 떠 있는 자막
   toast: Toast | null
@@ -86,9 +90,27 @@ export interface State {
   patchWork: (id: number, p: Partial<WorkSummary & WorkDetail>) => void
   showToast: (t: Toast) => void
   navBack: () => void
+  addTab: (id: number) => void
+  closeTab: (id: number) => void
 }
 
 const MAX_HISTORY = 50
+const TABS_KEY = 'env-tabs'
+const savedTabs = (): number[] => {
+  try {
+    const t = JSON.parse(localStorage.getItem(TABS_KEY) ?? '[]') as unknown
+    return Array.isArray(t) ? t.filter((x): x is number => typeof x === 'number') : []
+  } catch {
+    return []
+  }
+}
+const saveTabs = (tabs: number[]): void => {
+  try {
+    localStorage.setItem(TABS_KEY, JSON.stringify(tabs))
+  } catch {
+    // storage full: kept for this run
+  }
+}
 let navigating = false // set while back moves, so it isn't recorded again
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -109,6 +131,8 @@ export const useStore = create<State>((set, get) => ({
   imgIndex: 0,
   subs: null,
   editing: false,
+  trackList: false,
+  tabs: savedTabs(),
   scan: null,
   overlay: { allowed: false, enabled: false, locked: false, size: 18 },
   toast: null,
@@ -132,8 +156,23 @@ export const useStore = create<State>((set, get) => ({
   openWork: async (id) => {
     const w = await window.api.work(id)
     if (!w) return
+    get().addTab(id)
     set({ shown: w, view: 'work' })
     record('work', id)
+  },
+  // a work opened or played gets its LP (after the one shown, else at the end)
+  addTab: (id) => {
+    const { tabs, shown } = get()
+    if (tabs.includes(id)) return
+    const at = shown ? tabs.indexOf(shown.id) : -1
+    const next = at < 0 ? [...tabs, id] : [...tabs.slice(0, at + 1), id, ...tabs.slice(at + 1)]
+    set({ tabs: next })
+    saveTabs(next)
+  },
+  closeTab: (id) => {
+    const next = get().tabs.filter((x) => x !== id)
+    set({ tabs: next })
+    saveTabs(next)
   },
   // Reload a work (default: the one shown) and the copy the player holds.
   refreshWork: async (id) => {

@@ -16,6 +16,8 @@ export interface WorkUser {
   progress: Record<string, { position: number; duration: number | null; at: number }>
   offsets: Record<string, number>
   bookmarks: { id: number; groupKey: string; position: number; name: string; createdAt: number }[]
+  coverPick?: string | null // 표지 (‹ › on the album cover): a picture of the folder (rel); null = automatic, unset = as the pack says
+  trackImages?: Record<string, string> // 지금 재생: group key → the picture last shown with the track (rel)
 }
 
 interface State {

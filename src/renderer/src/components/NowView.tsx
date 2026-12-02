@@ -51,7 +51,16 @@ export function Stage(): JSX.Element {
   const video = g?.versions.find((v) => v.id === now.trackId)?.kind === 'video'
   const images = w.images.length ? w.images : w.cover ? [w.cover] : []
   const img = images.length ? images[((imgIndex % images.length) + images.length) % images.length] : null
-  const step = (d: number): void => useStore.setState({ imgIndex: imgIndex + d })
+  // ‹ ›: the picture shown last stays with the track (comes back when it plays)
+  const step = (d: number): void => {
+    const n = imgIndex + d
+    const path = images[((n % images.length) + images.length) % images.length]
+    useStore.setState({ imgIndex: n })
+    void window.api.setTrackImage(w.id, now.groupKey, path)
+    const cur = useStore.getState().now
+    if (cur?.work.id === w.id)
+      useStore.setState({ now: { ...cur, work: { ...cur.work, groups: cur.work.groups.map((x) => (x.key === now.groupKey ? { ...x, image: path } : x)) } } })
+  }
   const visible = useStore((s) => s.settings?.subsVisible ?? true)
   const { main, second } = linesFor(visible ? subs : null, mode)
   const t = time - (g?.subOffset ?? 0)

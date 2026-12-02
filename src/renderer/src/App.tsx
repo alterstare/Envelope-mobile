@@ -2,7 +2,7 @@
 // phone — library → work page → 지금 재생, the mini player at the bottom, 설정
 // from the library head. Android back closes the topmost thing (touch.ts),
 // else steps back, and on the library puts the app behind (playback goes on).
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { JSX } from 'react'
 import { useStore } from './store'
 import { drain, onPlayerState, restore } from './player'
@@ -14,6 +14,7 @@ import NowView from './components/NowView'
 import NowBar from './components/NowBar'
 import SubStrip from './components/SubStrip'
 import SettingsView from './components/SettingsView'
+import LpTabs from './components/LpTabs'
 import { arrowText } from './arrowText'
 
 function back(): void {
@@ -34,6 +35,7 @@ export default function App(): JSX.Element {
   const now = useStore((s) => s.now)
   const toast = useStore((s) => s.toast)
   const shownId = useStore((s) => s.shown?.id)
+  const [pip, setPip] = useState(false)
 
   useEffect(() => {
     const s = useStore.getState()
@@ -59,6 +61,7 @@ export default function App(): JSX.Element {
       ),
       native.addListener('error', () => useStore.getState().showToast({ ok: false, message: '이 파일을 재생할 수 없습니다. NAS 연결을 확인하세요.' })),
       native.addListener('back', back),
+      native.addListener('pip', (x) => setPip(x.on)),
       // back from the background: what the player did meanwhile
       native.addListener('resume', () => {
         void drain()
@@ -78,7 +81,7 @@ export default function App(): JSX.Element {
   }, [settings?.theme]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={`app view-${view} ${now ? 'has-now' : ''}`}>
+    <div className={`app view-${view} ${now ? 'has-now' : ''} ${pip ? 'pip' : ''}`}>
       <div className="middle tabs-right">
         <main className="content" key={view === 'work' ? `work-${shownId}` : view}>
           {view === 'library' && <Library />}
@@ -86,6 +89,7 @@ export default function App(): JSX.Element {
           {view === 'now' && <NowView />}
           {view === 'settings' && <SettingsView />}
         </main>
+        <LpTabs />
         <SubStrip />
       </div>
       <NowBar />

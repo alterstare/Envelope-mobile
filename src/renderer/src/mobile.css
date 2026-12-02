@@ -21,9 +21,9 @@ textarea,
   display: none;
 }
 
-/* no LP tab bar on the phone */
+/* LP bar: the PC's small window (bar 38px, records 58px); no scrollbars */
 .middle {
-  --lp-w: 0px;
+  --lp-w: 38px;
   --sbw: 0px;
 }
 .app {
@@ -329,10 +329,15 @@ textarea,
   right: 12px;
   bottom: 12px;
 }
-/* one big picture per row: the play button 64px (지금 재생's big play), not
+/* the play button = the album page's (52px × 0.85, icon 30px × 0.85), not
    the PC's 50px-on-a-361px-picture */
 .art-play .mini.play-solid {
-  zoom: calc(64 / 36);
+  zoom: 0.85;
+  width: 52px;
+  height: 52px;
+}
+.art-play .mini.play-solid > .micon {
+  font-size: 30px;
 }
 .lrow-play {
   opacity: 1;
@@ -461,4 +466,386 @@ textarea,
 .float-search.folded .float-search-box input {
   opacity: 0;
   pointer-events: none;
+}
+
+/* ---------- LP bar (LpTabs.tsx) ----------
+   설정 · PIP · 최소화 at the bottom (the PC small window's .lp-foot); the
+   records stack up from right above them (1번 lowest). The record on screen
+   shows its × (no hover). */
+.m-lp {
+  padding-top: 0;
+}
+/* the first record takes the free room: the stack sits on the buttons */
+.m-lp > .lp:first-child,
+.m-lp > .lp-empty {
+  margin-top: auto;
+}
+.m-lp .lp-foot {
+  margin-top: 0;
+}
+.m-lp > .lp-empty {
+  padding: 0 0 12px;
+}
+.m-lp .lp.active .lp-close {
+  opacity: 1;
+  width: 18px;
+  height: 18px;
+  font-size: 15px;
+}
+
+/* ---------- library tools (libraryTools.tsx, from Halftone 모바일) ---------- */
+/* pull to refresh: every child of the list slides down by --ptr; the round
+   icon rides above it (새로고침 turns with the pull, arrows = page) */
+.home.ptr-host {
+  position: relative;
+  overscroll-behavior-y: contain;
+}
+.ptr-host.ptr-on > :not(.ptr-spin),
+.ptr-host.ptr-anim > :not(.ptr-spin) {
+  transform: translateY(var(--ptr, 0px));
+}
+.ptr-host.ptr-anim > :not(.ptr-spin) {
+  transition: transform 0.26s cubic-bezier(0.2, 0, 0, 1);
+}
+.ptr-spin {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  border-radius: 50%;
+  background: var(--bg-1);
+  color: var(--accent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  z-index: 50;
+  opacity: var(--ptr-p, 0);
+  transform: translateY(calc(var(--ptr, 0px) - 46px)) rotate(calc(var(--ptr-p, 0) * 300deg));
+}
+.ptr-host.ptr-on > .ptr-spin,
+.ptr-host.ptr-anim > .ptr-spin {
+  display: flex;
+}
+.ptr-host.ptr-anim > .ptr-spin {
+  transition: transform 0.26s cubic-bezier(0.2, 0, 0, 1), opacity 0.26s;
+}
+@keyframes ptr-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ptr-host.ptr-busy > .ptr-spin .micon {
+  animation: ptr-turn 0.8s linear infinite;
+}
+.ptr-spin > .micon + .micon,
+.ptr-host.ptr-page > .ptr-spin > .micon {
+  display: none;
+}
+.ptr-host.ptr-page:not(.ptr-up) > .ptr-spin > .micon:nth-child(2),
+.ptr-host.ptr-up > .ptr-spin > .micon:nth-child(3) {
+  display: block;
+}
+.ptr-host.ptr-page > .ptr-spin {
+  transform: translateY(calc(var(--ptr, 0px) - 46px));
+}
+.ptr-host.ptr-up > .ptr-spin {
+  position: fixed;
+  top: var(--ptr-bottom, 100%);
+  left: calc(50% - 19px);
+  transform: translateY(calc(var(--ptr, 0px) + 8px));
+}
+.ptr-host.ptr-ready > .ptr-spin {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* the round + at the bottom right (beside the LP bar, above the mini player);
+   only on the library */
+.fab-wrap {
+  position: fixed;
+  right: calc(38px + 14px);
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+  transition: translate 0.22s cubic-bezier(0.2, 0, 0, 1), opacity 0.22s;
+}
+body:has(.app.has-now) .fab-wrap {
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
+body:has(.app:not(.view-library)) .fab-wrap {
+  display: none;
+}
+.fab-wrap.fab-hidden {
+  translate: 0 140%;
+  opacity: 0;
+}
+.fab-wrap .fab,
+.fab-wrap .fab-menu.open {
+  pointer-events: auto;
+}
+.fab-wrap.fab-hidden .fab {
+  pointer-events: none;
+}
+.fab {
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 28px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+.fab .micon {
+  transition: rotate 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+.fab.open .micon {
+  rotate: 45deg;
+}
+.fab:active {
+  filter: brightness(0.9);
+}
+.fab-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 168px;
+  background: var(--bg-1);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  transform-origin: bottom right;
+  opacity: 0;
+  translate: 0 12px;
+  scale: 0.96;
+  transition: opacity 0.18s, translate 0.18s cubic-bezier(0.2, 0, 0, 1), scale 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+.fab-menu.open {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+}
+.fab-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 18px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.fab-item + .fab-item {
+  border-top: 1px solid var(--line);
+}
+.fab-item .micon {
+  font-size: 20px;
+  color: var(--text-tag);
+}
+.fab-item:active {
+  background: var(--accent-soft);
+}
+
+/* + › 페이지 이동: number box (pill like the search box) */
+.cfm .cfm-title .page-jump-info {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.page-jump-row {
+  display: flex;
+  margin: 10px 0 12px;
+}
+.page-jump-row .field {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: none;
+  border-radius: 22px;
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 18px;
+  text-align: center;
+  outline: none;
+}
+.page-jump-row .field:focus {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* 작품 선택: bar flush with the bottom edge; a checkbox on every card */
+.sel-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  padding: 0 10px env(safe-area-inset-bottom, 0px);
+  background: var(--bg-1);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.08);
+  animation: sel-bar-in 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes sel-bar-in {
+  from {
+    translate: 0 100%;
+  }
+}
+body.has-sel-bar .home {
+  padding-bottom: 96px;
+}
+.sel-count {
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+.sel-bar .flat-group {
+  display: flex;
+  align-items: center;
+}
+.sel-btn {
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 22px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.sel-btn:disabled {
+  opacity: 0.35;
+}
+.sel-btn:active:not(:disabled) {
+  color: var(--accent);
+}
+.sel-btn .fav-ico {
+  color: var(--danger);
+}
+.sel-mode {
+  position: relative;
+}
+.sel-box {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 5;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--text-dim);
+  border-radius: 6px;
+  background: var(--bg-1);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  pointer-events: none;
+}
+.lrow > .sel-box {
+  top: 50%;
+  margin-top: -12px;
+  left: 4px;
+}
+.lrow.sel-mode {
+  padding-left: 36px;
+}
+.sel-box.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.sel-mode.sel-on {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+/* while selecting, the card's own buttons don't take the tap */
+.sel-mode .art-play,
+.sel-mode .art-tools,
+.sel-mode .lrow-cover,
+.sel-mode .lrow-tools,
+.sel-mode .tile-stars {
+  pointer-events: none;
+}
+.sel-group-new {
+  padding: 8px 6px 4px;
+}
+.sel-group-new .field {
+  width: 100%;
+  height: 42px;
+  border-radius: 999px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+/* ---------- 표지: ‹ n / N › on the album cover (지금 재생's picture buttons, always shown) ---------- */
+.mw-cover {
+  position: relative;
+}
+.cover-tools {
+  top: 8px;
+  right: 8px;
+  opacity: 1;
+}
+
+/* ---------- 지금 재생 › 목록 (the PC's): the track rows over the picture ---------- */
+.ttable.now-tracks {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 8px 24px;
+}
+.now-tracks .trow {
+  grid-template-columns: 28px minmax(0, 1fr) 52px;
+  gap: 8px;
+  padding: 0 8px;
+}
+.now-tracks .trow-icon {
+  display: none;
+}
+.now-tracks .tsection:first-child {
+  margin-top: 0;
+}
+
+/* ---------- PIP (LpTabs.tsx › enterPip): only 지금 재생's picture + subtitles ---------- */
+.app.pip * {
+  visibility: hidden;
+}
+.app.pip .stage,
+.app.pip .stage * {
+  visibility: visible;
+}
+.app.pip .stage {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  min-height: 0;
+  border-radius: 0;
+  margin: 0;
+}
+.app.pip .stage-tools {
+  display: none;
+}
+.app.pip .overlay-sub {
+  font-size: 13px !important;
 }
