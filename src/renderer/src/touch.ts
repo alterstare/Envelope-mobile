@@ -92,6 +92,84 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, o: SwipeOpts): void
   }, [ref, o.enabled])
 }
 
+export interface PullOpts {
+  dir: 1 | -1 // 1 = finger moving down, -1 = up
+  canStart?: (target: HTMLElement) => boolean
+  onMove?: (d: number) => void // distance pulled (≥ 0) while the finger is down
+  onEnd: (d: number, fast: boolean) => void // released after a pull
+  onCancel?: () => void // a second finger / the system dropped the pull
+  enabled?: boolean
+}
+
+// Vertical pull on an element in one direction (the player sheet: down closes,
+// up on the mini bar opens). Locks once the finger has gone 10px; a drag the
+// other way or sideways is left to scrolling / horizontal swipes.
+export function usePull(ref: RefObject<HTMLElement | null>, o: PullOpts): void {
+  const cb = useRef(o)
+  cb.current = o
+  useEffect(() => {
+    const el = ref.current
+    if (!el || o.enabled === false) return
+    let s: { x: number; y: number; t: number; lock: 'pull' | 'other' | null; d: number } | null = null
+    const start = (e: TouchEvent): void => {
+      const t = e.touches[0]
+      const ok = e.touches.length === 1 && (cb.current.canStart?.(e.target as HTMLElement) ?? true)
+      s = ok ? { x: t.clientX, y: t.clientY, t: Date.now(), lock: null, d: 0 } : null
+    }
+    const move = (e: TouchEvent): void => {
+      if (!s) return
+      if (e.touches.length > 1) {
+        if (s.lock === 'pull') cb.current.onCancel?.()
+        s = null
+        return
+      }
+      const t = e.touches[0]
+      const dx = t.clientX - s.x
+      const d = (t.clientY - s.y) * cb.current.dir
+      if (!s.lock) {
+        if (Math.abs(dx) < 10 && Math.abs(d) < 10) return
+        s.lock = d > 0 && d > Math.abs(dx) * 1.3 ? 'pull' : 'other'
+      }
+      if (s.lock !== 'pull') return
+      e.preventDefault()
+      s.d = Math.max(0, d)
+      cb.current.onMove?.(s.d)
+    }
+    const end = (): void => {
+      const s0 = s
+      s = null
+      if (!s0 || s0.lock !== 'pull') return
+      const fast = s0.d > 30 && s0.d / Math.max(1, Date.now() - s0.t) > 0.5
+      cb.current.onEnd(s0.d, fast)
+    }
+    // the system took the touch (back gesture …) → spring back, no close / open
+    const cancel = (): void => {
+      if (s?.lock === 'pull') cb.current.onCancel?.()
+      s = null
+    }
+    el.addEventListener('touchstart', start, { passive: true })
+    el.addEventListener('touchmove', move, { passive: false })
+    el.addEventListener('touchend', end, { passive: true })
+    el.addEventListener('touchcancel', cancel, { passive: true })
+    return () => {
+      el.removeEventListener('touchstart', start)
+      el.removeEventListener('touchmove', move)
+      el.removeEventListener('touchend', end)
+      el.removeEventListener('touchcancel', cancel)
+    }
+  }, [ref, o.enabled])
+}
+
+// A touch starting here may pull the page down: not on a slider, and nothing
+// between it and `root` is scrolled away from its top (that drag scrolls back).
+export function atTop(target: HTMLElement, root: HTMLElement): boolean {
+  if (target.closest('input, textarea')) return false
+  for (let n: HTMLElement | null = target; n && n !== root.parentElement; n = n.parentElement) {
+    if (n.scrollTop > 0) return false
+  }
+  return true
+}
+
 // Long press (480ms of one finger without moving) → fn; the click that follows
 // is swallowed. touchcancel (e.g. the Android back gesture taking the touch)
 // drops it. A second finger (pinch) cancels it. One finger at a time, so

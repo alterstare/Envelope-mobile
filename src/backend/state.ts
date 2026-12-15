@@ -19,6 +19,7 @@ export interface WorkUser {
   coverPick?: string | null // 표지 (‹ › on the album cover): a picture of the folder (rel); null = automatic, unset = as the pack says
   trackImages?: Record<string, string> // 지금 재생: group key → the picture last shown with the track (rel)
   home?: string // 즐겨찾기 폴더: where the work folder was before a heart moved it (rel)
+  names?: Record<string, string> // 이름 번역 on the phone: path in the work folder ('' = the title) → translated name
 }
 
 interface State {

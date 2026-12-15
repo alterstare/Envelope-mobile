@@ -2,8 +2,8 @@
 // Collapse ▾ · "작품에서 재생 중" · ⋯ on top, the art (with the subtitle over
 // it), title, seek bar with the times under it, the big round play in the
 // middle of the transport, then a utility row — with 떠 있는 자막 (the lines
-// over other apps) next to the subtitle switches.
-import { useState } from 'react'
+// over other apps) next to the subtitle switches. Pull down anywhere = close.
+import { useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useStore } from '../store'
 import { next, prev, skip, toggle } from '../player'
@@ -14,7 +14,7 @@ import { BookmarkButton } from './Bookmarks'
 import { FavButton, GroupButton, Popover, SHEET_MS, useAnchor, useExit, useCoverColour } from './ui'
 import { lyricsTheme, trackLabel } from '../workInfo'
 import { OverlayButton, OverlayLock, setOverlay, setOverlayLock } from './Overlay'
-import { useBack } from '../touch'
+import { atTop, useBack, usePull } from '../touch'
 import {
   BedtimeIcon,
   ClosedCaptionIcon,
@@ -38,6 +38,42 @@ function collapse(): void {
   const st = useStore.getState()
   if (st.historyAt > 0) st.navBack()
   else st.setView('library')
+}
+
+// Pull the player down to close it (Spotify-like): the sheet follows the
+// finger over the screen under it; past a quarter of its height or a flick it
+// slides out, else back. ▾ and Android back slide it out the same way.
+const SLIDE_MS = 200
+function usePullClose(ref: React.RefObject<HTMLDivElement | null>): () => void {
+  const put = (y: string, ms = 0): void => {
+    const el = ref.current
+    if (!el) return
+    el.style.animation = 'none'
+    el.style.transition = ms ? `transform ${ms}ms ease-out` : 'none'
+    el.style.transform = y
+  }
+  const leaving = useRef(false)
+  const close = (): void => {
+    if (leaving.current) return
+    leaving.current = true
+    put('translateY(100%)', SLIDE_MS)
+    setTimeout(collapse, SLIDE_MS)
+  }
+  // registered on mount, so it sits above the screen underneath's back
+  // handlers (its search / selection) and under the sheet's own (전체 자막 / 목록)
+  useBack(true, close)
+  usePull(ref, {
+    dir: 1,
+    canStart: (t) => !!ref.current && atTop(t, ref.current),
+    onMove: (d) => put(`translateY(${d}px)`),
+    onCancel: () => put('', SLIDE_MS),
+    onEnd: (d, fast) => {
+      const h = ref.current?.clientHeight ?? 0
+      if (d > h / 4 || fast) close()
+      else put('', SLIDE_MS)
+    }
+  })
+  return close
 }
 
 const seLabel = (se?: string): string => (se === 'on' ? 'SE 포함' : se === 'off' ? 'SE 제외' : '')
@@ -180,6 +216,9 @@ function MoreMenu(): JSX.Element {
 export default function MobileNow(): JSX.Element {
   const now = useStore((s) => s.now)!
   const colour = useCoverColour(now.work.cover) // 전체 자막 in the cover's colour
+  // before the 전체 자막 / 목록 back handlers: those close first
+  const root = useRef<HTMLDivElement>(null)
+  const close = usePullClose(root)
   const works = useStore((s) => s.works)
   const [lyr, setLyr] = useState(false) // 전체 자막 in place of the picture
   const lyrEx = useExit(lyr, SHEET_MS) // slides up in / down out
@@ -192,11 +231,11 @@ export default function MobileNow(): JSX.Element {
   const fav = works.find((x) => x.id === w.id)?.favorite ?? w.favorite
   const groupIds = works.find((x) => x.id === w.id)?.groupIds ?? w.groupIds
   return (
-    <div className="mnow">
+    <div className="mnow" ref={root}>
       {w.cover && <div className="mn-bg" style={{ backgroundImage: `url("${window.api.thumbUrl(w.cover)}")` }} />}
       <div className="mn-scroll">
         <header className="mn-head">
-          <button className="mini icon" title="접기" onClick={collapse}>
+          <button className="mini icon" title="접기" onClick={close}>
             <KeyboardArrowDownIcon />
           </button>
           <div className="mn-from">
@@ -237,13 +276,8 @@ export default function MobileNow(): JSX.Element {
           </div>
         </div>
 
-        {/* the player's "bottom bar": under the line, a click anywhere that isn't a
-            control closes 지금 재생 (like the bottom bar does on other screens) */}
-        <div
-          className="mn-bar"
-          title="지금 재생 닫기"
-          onClick={(e) => (e.target as HTMLElement).closest('button, input, a, .cat-wrap, .dropdown, .volume') || collapse()}
-        >
+        {/* the player's "bottom bar"; 지금 재생 closes by pulling it down (▾ / back), not by a tap */}
+        <div className="mn-bar">
           <div className="mn-seek">
             <SeekBar />
           </div>

@@ -12,7 +12,8 @@ import {
   PauseIcon,
   PlayArrowIcon,
   ShuffleIcon,
-  SubtitlesIcon
+  SubtitlesIcon,
+  TranslateIcon
 } from './icons'
 import { Confirm, Dropdown, FavButton, GroupButton, Stars, TagLine } from './ui'
 import { contentLabels, trackLabel } from '../workInfo'
@@ -159,6 +160,7 @@ export default function WorkPage(): JSX.Element | null {
   const settings = useStore((s) => s.settings)
   const resumeOk = useStore((s) => s.settings?.resume ?? true)
   const [reset, setReset] = useState(false)
+  const [naming, setNaming] = useState(false)
   if (!w) return null
   const sum = works.find((x) => x.id === w.id)
   const fav = sum?.favorite ?? w.favorite
@@ -179,6 +181,25 @@ export default function WorkPage(): JSX.Element | null {
         </button>
       </div>
       <div className="flat-group">
+        <button
+          className="mini icon"
+          title="이름 번역 (작품 제목 · 트랙 이름, 표시만)"
+          disabled={naming}
+          onClick={async () => {
+            const st = useStore.getState()
+            setNaming(true)
+            st.showToast({ ok: true, message: '이름을 번역하는 중입니다…' })
+            try {
+              st.showToast(await window.api.translateNames(w.id))
+            } finally {
+              setNaming(false)
+            }
+            void st.loadWorks()
+            void st.refreshWork(w.id)
+          }}
+        >
+          <TranslateIcon />
+        </button>
         <button className="mini icon" title="듣기 기록을 지우고 처음부터" onClick={() => setReset(true)}>
           <HistoryIcon />
         </button>

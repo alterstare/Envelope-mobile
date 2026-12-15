@@ -3,11 +3,15 @@
 import type { Group, LibrarySource, ProgressEvent, SePref, Settings, SubLang, SubtitleText, WorkDetail, WorkSummary } from '../shared/types'
 import { native, imgUrl, thumbUrl, readBytes, isNas, nasParts, nasPath } from './native'
 import type { NasConn, NasVia, OverlayConfig } from './native'
-import { appSubFile, coverChoices, relIn, dropSource, findPack, initLibrary, listGroups, listWorks, moveFavorite, readSource, refOf, sourceInfo, workDetail, worksIn, APP_SUB } from './library'
+import { appSubFile, coverChoices, relIn, dropSource, findPack, initLibrary, listGroups, listWorks, moveFavorite, nameItems, readSource, refOf, sourceInfo, workDetail, worksIn, APP_SUB } from './library'
 import { decodeText, isEnvMade, langOfText, parseSubtitle } from './envcore/subtitle'
 import { extname } from './envcore/scan'
 import { userOf, saveState, state } from './state'
 import { change, flush } from './sync'
+import { appFetch } from './http'
+import { checkForUpdate, installUpdate, onUpdate, updateStatus } from './update'
+import { makeTranslator, translateLines } from './envcore/translate'
+import { needsTranslation, splitName } from './envcore/names'
 import type { MobileEdit } from '../shared/mobilePack'
 
 export interface Toast {
@@ -38,7 +42,18 @@ export const DEFAULTS: Settings = {
   overlayOpacity: 0.86,
   overlayHideInApp: true,
   favDirs: {},
-  favoriteMoveToFolder: true
+  favoriteMoveToFolder: true,
+  autoUpdate: true,
+  translator: 'google',
+  groqApiKey: '',
+  deeplApiKey: '',
+  geminiApiKey: '',
+  geminiModel: 'gemini-2.5-flash',
+  llmProvider: 'groq',
+  llmBaseUrl: '',
+  llmModel: 'qwen/qwen3.8-27b',
+  llmApiKey: '',
+  llmNoThinking: true
 }
 
 const SETTINGS_KEY = 'env-settings'
@@ -58,6 +73,7 @@ let ready: Promise<void> | null = null
 async function start(): Promise<void> {
   const info = await native.appInfo()
   await initLibrary(info.dataDir, settings.sources)
+  if (settings.autoUpdate) setTimeout(() => void checkForUpdate(), 4000)
 }
 const boot = (): Promise<void> => (ready ??= start())
 
@@ -219,6 +235,30 @@ export const api = {
   sourceKind: (id: string): 'pack' | 'scan' | null => sourceInfo(id)?.kind ?? null,
 
   // ---- per work (shared with Envelope through the folder, sync.ts) ----
+  // 이름 번역: the work's title and track names, translated on the phone with
+  // the engine in 설정 › 번역 (Envelope's translator). Shown at once; in a
+  // folder with Envelope's pack they go to the PC too (its names table).
+  translateNames: async (id: number): Promise<Toast> => {
+    const all = nameItems(id)
+      .map((x) => ({ ...x, ...splitName(x.name) }))
+      .filter((x) => x.body.trim() && needsTranslation(x.name))
+    if (!all.length) return { ok: true, message: '번역할 일본어 이름이 없습니다.' }
+    const bodies = [...new Set(all.map((x) => x.body))]
+    try {
+      const tr = makeTranslator(settings, appFetch)
+      const got = await translateLines(bodies, tr, { kind: 'name', glossary: [] })
+      const map = new Map(bodies.map((b, i) => [b, got[i]?.trim() ?? '']))
+      const names: Record<string, string> = {}
+      for (const x of all) if (map.get(x.body)) names[x.rel] = (x.prefix + map.get(x.body)!).trim()
+      const n = Object.keys(names).length
+      if (!n) return { ok: false, message: '번역 결과를 받지 못했습니다.' }
+      edit(id, { op: 'names', engine: tr.id, names })
+      return { ok: true, message: `이름 ${n}개를 번역했습니다.` }
+    } catch (e) {
+      return { ok: false, message: String((e as Error)?.message ?? e) }
+    }
+  },
+
   // 즐겨찾기 (+ the folder into / out of the 즐겨찾기 폴더 of a folder the phone reads itself)
   setFavorite: async (ids: number[], on: boolean): Promise<{ moved: number[]; failed: number }> => {
     const out = { moved: [] as number[], failed: 0 }
@@ -326,6 +366,10 @@ export const api = {
   overlaySet: (c: OverlayConfig) => native.overlaySet(c),
 
   appInfo: () => native.appInfo(),
+  updateStatus,
+  onUpdate,
+  checkUpdate: checkForUpdate,
+  installUpdate,
   toast: (text: string) => native.toast({ text }),
   clearCache: () => native.clearCache(),
   cacheInfo: () => native.cacheInfo()

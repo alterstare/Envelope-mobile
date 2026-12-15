@@ -492,6 +492,53 @@ textarea,
   height: 18px;
   font-size: 15px;
 }
+/* 1번 (right above 설정) keeps a little room so its edge isn't cut by the buttons */
+.m-lp > .lp:nth-last-child(2) {
+  margin-bottom: calc(var(--lp) - var(--lp-step) + 8px);
+}
+/* wide screens (Library.tsx WIDE_W): 2 cards per row, however wide */
+.home:not(.one-col) .tiles,
+.home:not(.one-col) .shelf-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* wider screens (tablet, fold, landscape): the bar and records grow with it */
+@media (min-width: 600px) {
+  .middle {
+    --lp-w: 50px;
+  }
+  .lp-bar {
+    --lp: 78px;
+    --lp-step: 48px;
+  }
+  .lp-disc {
+    left: calc(var(--lp) / -2 + 5px);
+  }
+  .lp-hole {
+    width: 5px;
+    height: 5px;
+    margin: -2.5px 0 0 -2.5px;
+  }
+  .lp-label {
+    font-size: 15px;
+  }
+  .m-lp .lp-foot .mini.icon {
+    width: 34px;
+    height: 34px;
+    font-size: 19px;
+  }
+}
+@media (min-width: 900px) {
+  .middle {
+    --lp-w: 58px;
+  }
+  .lp-bar {
+    --lp: 93px;
+    --lp-step: 56px;
+  }
+  .lp-label {
+    font-size: 18px;
+  }
+}
 
 /* ---------- library tools (libraryTools.tsx, from Halftone 모바일) ---------- */
 /* pull to refresh: every child of the list slides down by --ptr; the round
@@ -848,4 +895,16 @@ body.has-sel-bar .home {
 }
 .app.pip .overlay-sub {
   font-size: 13px !important;
+}
+
+/* 지금 재생 = a sheet over the screen it closes to (App `under`), which stays
+   mounted below it: pulling the sheet down shows that screen */
+.content > .now-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  animation: none;
+}
+.now-layer > .mnow {
+  animation: sheet-in var(--t-slow) var(--ease);
 }

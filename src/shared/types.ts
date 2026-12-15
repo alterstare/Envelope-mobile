@@ -41,6 +41,18 @@ export interface Settings {
   // folder inside it. A heart moves the work folder in, unhearting moves it back.
   favDirs: Record<string, string>
   favoriteMoveToFolder: boolean
+  autoUpdate: boolean // 시작할 때 GitHub에서 새 버전 확인 (update.ts)
+  // 이름 번역 (album page): Envelope's engines, called from the phone itself
+  translator: 'google' | 'deepl' | 'gemini' | 'llm'
+  groqApiKey: string
+  deeplApiKey: string
+  geminiApiKey: string
+  geminiModel: string
+  llmProvider: 'groq' | 'openrouter' | 'mistral' | 'ollama' | 'custom'
+  llmBaseUrl: string
+  llmModel: string
+  llmApiKey: string
+  llmNoThinking: boolean // 추론 끄기 (envcore/translate llmTranslator)
 }
 
 export interface ProgressEvent {

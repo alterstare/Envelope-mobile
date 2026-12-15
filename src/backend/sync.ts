@@ -76,6 +76,16 @@ export function applyLocal(key: string | null, e: MobileEdit): void {
     if (!Object.keys(u.progress).length) u.lastGroup = null
   } else if (e.op === 'play') u.plays++
   else if (e.op === 'offset') u.offsets[e.groupKey] = e.offset
+  else if (e.op === 'names') {
+    // kept by path inside the work folder (moves with it): '' = the title
+    const folder = e.work.split('|')[0]
+    const m = { ...u.names }
+    for (const [rel, t] of Object.entries(e.names)) {
+      if (rel === e.work) m[''] = t
+      else if (rel.startsWith(folder + '/')) m[rel.slice(folder.length + 1)] = t
+    }
+    u.names = m
+  }
   else if (e.op === 'image') {
     const m = { ...u.trackImages }
     if (e.image) m[e.groupKey] = e.image

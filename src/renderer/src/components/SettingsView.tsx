@@ -10,7 +10,7 @@ import { native, nasParts, nasPath } from '../../../backend/native'
 import { shownPath } from '../../../backend/api'
 import { useBack } from '../touch'
 import { AddIcon, CheckIcon, CloseIcon, DeleteIcon, DnsIcon, EditIcon, FavoriteIcon, FolderIcon, KeyboardArrowLeftIcon, MobileIcon, RefreshIcon } from './icons'
-import { Confirm, Stepper } from './ui'
+import { Confirm, Dropdown, Stepper } from './ui'
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }): JSX.Element {
   return (
@@ -33,6 +33,53 @@ function Seg<T extends string | number>({ value, options, onChange }: { value: T
         </button>
       ))}
     </div>
+  )
+}
+
+// A text setting (Envelope's): saved when the field is left / Enter.
+function Field({ value, onSave, placeholder, secret, wide }: { value: string; onSave: (v: string) => void; placeholder?: string; secret?: boolean; wide?: boolean }): JSX.Element {
+  const [v, setV] = useState(value)
+  useEffect(() => setV(value), [value])
+  return (
+    <input
+      className={`set-input ${wide ? 'wide' : ''}`}
+      type={secret ? 'password' : 'text'}
+      value={v}
+      placeholder={placeholder}
+      spellCheck={false}
+      autoCapitalize="off"
+      autoCorrect="off"
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => v !== value && onSave(v.trim())}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  )
+}
+
+// 버전 + 업데이트 확인 / 업데이트 (update.ts)
+function Update({ version }: { version: string }): JSX.Element {
+  const [u, setU] = useState(window.api.updateStatus())
+  useEffect(() => window.api.onUpdate(setU), [])
+  return (
+    <Row
+      label="버전"
+      hint={`Envelope 모바일 ${version}${
+        u.state === 'checking' ? ' · 확인 중…' : u.state === 'none' ? ' · 최신 버전입니다' : u.state === 'available' ? ` · 새 버전 v${u.version}` : u.state === 'error' ? ` · 확인하지 못했습니다 (${u.error})` : ''
+      }`}
+    >
+      <div className="flat-group">
+        {u.state === 'available' ? (
+          <button className="mini on" onClick={() => void window.api.installUpdate()}>
+            업데이트
+          </button>
+        ) : (
+          <button className="mini" disabled={u.state === 'checking'} onClick={() => void window.api.checkUpdate()}>
+            <RefreshIcon />
+            업데이트 확인
+          </button>
+        )}
+      </div>
+    </Row>
   )
 }
 
@@ -497,6 +544,70 @@ export default function SettingsView(): JSX.Element | null {
         </Row>
       </section>
       <section>
+        <h3>번역</h3>
+        <Row label="번역 엔진" hint="작품 화면의 이름 번역에 씁니다(작품 제목 · 트랙 이름, 표시만). Google은 키 없이 쓰는 비공식 번역(무료, 막힐 수 있습니다)입니다. LLM은 문맥을 함께 보고 번역합니다.">
+          <Dropdown
+            kind="mini"
+            title="번역 엔진"
+            value={s.translator}
+            options={[
+              ['google', 'Google (무료)'],
+              ['deepl', 'DeepL'],
+              ['gemini', 'Gemini'],
+              ['llm', 'LLM']
+            ]}
+            onChange={(v) => save({ translator: v })}
+          />
+        </Row>
+        {s.translator === 'deepl' && (
+          <Row label="DeepL API 키" hint="DeepL API Free 키 (한 달 50만 자 무료).">
+            <Field secret value={s.deeplApiKey} onSave={(v) => save({ deeplApiKey: v })} />
+          </Row>
+        )}
+        {s.translator === 'gemini' && (
+          <>
+            <Row label="Gemini API 키" hint="Google AI Studio에서 무료로 만들 수 있습니다.">
+              <Field secret value={s.geminiApiKey} onSave={(v) => save({ geminiApiKey: v })} />
+            </Row>
+            <Row label="모델">
+              <Field value={s.geminiModel} placeholder="gemini-2.5-flash" onSave={(v) => save({ geminiModel: v || 'gemini-2.5-flash' })} />
+            </Row>
+          </>
+        )}
+        {s.translator === 'llm' && (
+          <>
+            <Row label="LLM 제공자" hint="OpenAI 호환 API입니다.">
+              <Dropdown
+                kind="mini"
+                title="LLM 제공자"
+                value={s.llmProvider}
+                options={[
+                  ['groq', 'Groq'],
+                  ['openrouter', 'OpenRouter'],
+                  ['mistral', 'Mistral'],
+                  ['custom', '직접 입력']
+                ]}
+                onChange={(v) => save({ llmProvider: v })}
+              />
+            </Row>
+            {s.llmProvider === 'custom' && (
+              <Row label="주소">
+                <Field wide value={s.llmBaseUrl} placeholder="https://…/v1" onSave={(v) => save({ llmBaseUrl: v })} />
+              </Row>
+            )}
+            <Row label="모델">
+              <Field value={s.llmModel} placeholder="qwen/qwen3.8-27b" onSave={(v) => save({ llmModel: v })} />
+            </Row>
+            <Row label="API 키">
+              <Field secret value={s.llmApiKey} onSave={(v) => save({ llmApiKey: v })} />
+            </Row>
+            <Row label="추론 끄기" hint="번역할 때 추론(thinking) 모델이 생각 없이 바로 답하게 합니다. Qwen 모델은 추론 없는 권장값(temperature 0.7, top_p 0.8)으로 바뀝니다. 서버가 요청을 거부하면 끄세요.">
+              <Seg value={s.llmNoThinking !== false ? 'on' : 'off'} options={[['on', '켜기'], ['off', '끄기']]} onChange={(v) => save({ llmNoThinking: v === 'on' })} />
+            </Row>
+          </>
+        )}
+      </section>
+      <section>
         <h3>그룹</h3>
         <Groups />
       </section>
@@ -509,7 +620,13 @@ export default function SettingsView(): JSX.Element | null {
           <Stepper value={s.pageSize ?? 50} min={1} step={10} onChange={(v) => save({ pageSize: v })} />
         </Row>
       </section>
-      <p className="hint selectable about">Envelope 모바일 {version}</p>
+      <section>
+        <h3>업데이트</h3>
+        <Update version={version} />
+        <Row label="자동 업데이트 확인" hint="앱을 켤 때 GitHub에서 새 버전을 확인합니다. 설치는 직접 합니다(릴리즈 페이지에서 APK 받기).">
+          <Seg value={s.autoUpdate ? 1 : 0} options={[[0, '끄기'], [1, '켜기']]} onChange={(v) => save({ autoUpdate: !!v })} />
+        </Row>
+      </section>
 
       {editing && (
         <ConnSheet

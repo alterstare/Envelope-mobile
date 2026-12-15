@@ -35,6 +35,14 @@ export default function App(): JSX.Element {
   const now = useStore((s) => s.now)
   const toast = useStore((s) => s.toast)
   const shownId = useStore((s) => s.shown?.id)
+  // 지금 재생 is a sheet over the screen it closes to (the one before it in the
+  // history, else the library): that screen stays mounted under it — seen while
+  // the sheet is pulled down, and back as it was (scroll kept) once it closes.
+  const under = useStore((s) => {
+    if (s.view !== 'now') return s.view
+    const v = s.history[s.historyAt - 1]?.view
+    return !v || v === 'now' || (v === 'work' && !s.shown) ? 'library' : v
+  })
   const [pip, setPip] = useState(false)
 
   useEffect(() => {
@@ -53,6 +61,10 @@ export default function App(): JSX.Element {
       }
     })()
     const offProgress = window.api.onProgress((e) => useStore.setState({ scan: e }))
+    // a newer version on GitHub (checked at start): said once; 설정 › 업데이트 opens it
+    const offUpdate = window.api.onUpdate((u) => {
+      if (u.state === 'available') useStore.getState().showToast({ ok: true, message: `새 버전 v${u.version}이 있습니다. 설정 › 업데이트에서 받을 수 있습니다.` })
+    })
     const handles = [
       native.addListener('player', onPlayerState),
       native.addListener('overlay', (o) => useStore.setState({ overlay: o })),
@@ -72,6 +84,7 @@ export default function App(): JSX.Element {
     ]
     return () => {
       offProgress()
+      offUpdate()
       handles.forEach((h) => void h.then((x) => x.remove()))
     }
   }, [])
@@ -83,11 +96,15 @@ export default function App(): JSX.Element {
   return (
     <div className={`app view-${view} ${now ? 'has-now' : ''} ${pip ? 'pip' : ''}`}>
       <div className="middle tabs-right">
-        <main className="content" key={view === 'work' ? `work-${shownId}` : view}>
-          {view === 'library' && <Library />}
-          {view === 'work' && <WorkPage />}
-          {view === 'now' && <NowView />}
-          {view === 'settings' && <SettingsView />}
+        <main className="content" key={under === 'work' ? `work-${shownId}` : under}>
+          {under === 'library' && <Library />}
+          {under === 'work' && <WorkPage />}
+          {under === 'settings' && <SettingsView />}
+          {view === 'now' && (
+            <div className="now-layer">
+              <NowView />
+            </div>
+          )}
         </main>
         <LpTabs />
         <SubStrip />

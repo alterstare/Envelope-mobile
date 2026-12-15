@@ -232,6 +232,7 @@ function applyPack(sid: string, d: SourceData): void {
       offsets: { ...w.offsets },
       coverPick: w.coverPick ?? null,
       trackImages: { ...w.trackImages },
+      names: old?.names, // the phone's own 이름 번역 (sent to Envelope too)
       // ids kept for bookmarks the phone already shows
       bookmarks: w.bookmarks.map((b) => ({
         id: old?.bookmarks.find((x) => x.groupKey === b.groupKey && Math.abs(x.position - b.position) < 0.5)?.id ?? state.nextId++,
@@ -330,8 +331,40 @@ function buildGroups(sid: string, root: string, w: PackWork, u: WorkUser, s: Set
   return { groups, editions, edition }
 }
 
+// The work with the names translated on the phone (이름 번역) in place.
+const folderOf = (w: PackWork): string => w.rel.split('|')[0]
+function named(w: PackWork, key: string): PackWork {
+  const m = state.works[key]?.names
+  if (!m) return w
+  const folder = folderOf(w)
+  return {
+    ...w,
+    title: m[''] ?? w.title,
+    tracks: w.tracks.map((t) => {
+      const n = m[t.rel.slice(folder.length + 1)]
+      return n ? { ...t, title: n } : t
+    })
+  }
+}
+
 function each(fn: (sid: string, d: SourceData, w: PackWork, key: string) => void): void {
-  for (const [sid, d] of sources) for (const w of d.works) fn(sid, d, w, `${sid}|${w.rel}`)
+  for (const [sid, d] of sources) for (const w of d.works) fn(sid, d, named(w, `${sid}|${w.rel}`), `${sid}|${w.rel}`)
+}
+
+// 이름 번역: the work's title and its track names as Envelope sends them
+// (title without the code; a file's name without its extension), by path
+// relative to the library folder (the work's own rel = its title).
+export function nameItems(id: number): { rel: string; name: string }[] {
+  const f = find(id, false)
+  if (!f) return []
+  const w = f.w
+  const title = [w.folderTitle, w.dlTitle, w.title].find((t) => t && /[぀-ヿ㐀-鿿]/.test(t)) ?? w.folderTitle
+  const out = [{ rel: w.rel, name: title }]
+  for (const t of w.tracks) {
+    const file = t.rel.slice(t.rel.lastIndexOf('/') + 1)
+    out.push({ rel: t.rel, name: file.replace(/(?:\.(?:ja|ko|en|jp|kr))?\.[0-9a-z]{1,5}$/i, '') })
+  }
+  return out
 }
 
 let shuffleSeed = (Math.random() * 2 ** 32) >>> 0
@@ -396,14 +429,14 @@ export function listWorks(s: Settings): WorkSummary[] {
   return s.libDir === 'desc' ? out.reverse() : out
 }
 
-function find(id: number): { sid: string; d: SourceData; w: PackWork; key: string } | null {
+function find(id: number, shown = true): { sid: string; d: SourceData; w: PackWork; key: string } | null {
   const key = keyOfId.get(id)
   if (!key) return null
   const at = key.indexOf('|')
   const sid = key.slice(0, at)
   const d = sources.get(sid)
   const w = d?.works.find((x) => x.rel === key.slice(at + 1))
-  return d && w ? { sid, d, w, key } : null
+  return d && w ? { sid, d, w: shown ? named(w, key) : w, key } : null
 }
 
 export const workKey = (id: number): string | null => keyOfId.get(id) ?? null

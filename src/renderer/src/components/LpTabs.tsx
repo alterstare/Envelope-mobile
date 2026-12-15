@@ -4,6 +4,7 @@
 // them (1번 lowest, where the thumb is).
 // A tap opens the work and readies the player at its resume point (paused);
 // the record on screen shows its × (no hover on a phone).
+import { useLayoutEffect, useRef } from 'react'
 import type { JSX } from 'react'
 import { useStore } from '../store'
 import { play, resumeTarget } from '../player'
@@ -91,12 +92,21 @@ function LpFoot(): JSX.Element {
 }
 
 export default function LpTabs(): JSX.Element {
-  const tabs = useStore((s) => s.tabs)
+  // only tabs whose work is in the library: one gone (read again under a new
+  // id, folder removed) would draw nothing and leave the buttons at the top
+  const all = useStore((s) => s.tabs)
+  const works = useStore((s) => s.works)
+  const tabs = all.filter((id) => works.some((w) => w.id === id))
   // top to bottom = the last tab first: 1번 ends up at the bottom; each lower
   // record lies over the one above (as on the PC)
   const order = [...tabs].reverse()
+  // more records than fit: the bar scrolls; keep 1번 (by the buttons) in view
+  const bar = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (bar.current) bar.current.scrollTop = bar.current.scrollHeight
+  }, [tabs.length])
   return (
-    <aside className="lp-bar right m-lp">
+    <aside className="lp-bar right m-lp" ref={bar}>
       {tabs.length === 0 ? (
         <div className="lp-empty" title="작품을 열면 여기에 LP로 쌓입니다">
           <AlbumIcon />

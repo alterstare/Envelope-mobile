@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useStore } from '../store'
 import { next, prev, seek, setRate, setSleep, setVolume, skip, toggle } from '../player'
@@ -22,6 +22,7 @@ import {
 } from './icons'
 import { Cover, usePopover } from './ui'
 import { SeekMarks } from './Bookmarks'
+import { usePull } from '../touch'
 
 export function SeekBar(): JSX.Element {
   const time = useStore((s) => s.time)
@@ -272,8 +273,15 @@ function MiniPlayer(): JSX.Element {
   const time = useStore((s) => s.time)
   const duration = useStore((s) => s.duration)
   const g = now.work.groups.find((x) => x.key === now.groupKey)
+  // a tap that isn't on a control, or a pull up, opens 지금 재생
+  const bar = useRef<HTMLElement>(null)
+  usePull(bar, {
+    dir: -1,
+    canStart: (t) => !t.closest('input'),
+    onEnd: (d, fast) => (d > 40 || fast) && useStore.getState().setView('now')
+  })
   return (
-    <footer className="miniplayer" onClick={onBar} title="지금 재생 화면 열기 / 닫기">
+    <footer className="miniplayer" ref={bar} onClick={onBar} title="지금 재생 화면 열기">
       <div className="mp-seek">
         <input
           type="range"

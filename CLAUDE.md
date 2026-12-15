@@ -34,6 +34,25 @@ Main feature: **떠 있는 자막** — only the subtitle lines float over other
 - `backend/api.ts` = `window.api` with the PC app's call names, so the Envelope
   screens run almost unchanged.
 
+- **이름 번역** (album page's translate button, 2026-12-04): translated on the phone
+  with 설정 › 번역 (engine + key, `Settings.translator` …) — Envelope's
+  `core/translate` copied as `envcore/translate.ts` (DeepL as JSON) + `envcore/names.ts`;
+  `http.ts appFetch` = WebView fetch, else CapacitorHttp (DeepL has no CORS). Names
+  (title + track file stems, `library.nameItems`) → `{op:'names'}` edit: kept in
+  `WorkUser.names` (path in the work folder, '' = title; survives packs) and shown by
+  `library.named`; in a pack folder Envelope stores them in its names table.
+
+- **업데이트 알림** (2026-12-04, Sorta 모바일's `update.ts`): at start (setting
+  `autoUpdate`, 설정 › 업데이트) GitHub `alterstare/Envelope-mobile` releases/latest;
+  newer tag → toast + 설정's [업데이트] = the release page in the browser (no APK
+  download / install in the app — Play Protect). CSP `connect-src 'self' https:` (it
+  was 'self' only: every outside fetch failed).
+- **Wide screens** (2026-12-04): `Library.tsx WIDE_W` = 600 css px → 2 cards per row
+  (always 2, mobile.css); the LP bar grows: <600 38/58/36 (bar/record/step), ≥600
+  50/78/48, ≥900 58/93/56. LP bar shows only tabs whose work is in the library (a
+  stale id drew nothing → the 설정 · PIP · 자막만 buttons rose to the top); 1번 keeps
+  8px above the buttons; the bar scrolls to the bottom when the tabs change.
+
 ## Native (`android/app/src/main/java/com/alterstare/envelope`)
 
 - `PlaybackService` — Media3 ExoPlayer in a `MediaSessionService` (background play,
@@ -64,7 +83,15 @@ or played) in localStorage `env-tabs`. **Library tools from Halftone 모바일**
 page = previous page), pull up past the bottom = next page, round + at the bottom
 right (새로고침 · 작품 선택 · 페이지 이동), 작품 선택 bar (즐겨찾기 · 그룹 sheet).
 **폴더 분류** in the 분류 sheet (설정's 라이브러리 폴더, `WorkSummary.source`). Card play
-button = the album page's (52px × 0.85). 지금 재생 › **목록** (queue_music, the PC's):
+button = the album page's (52px × 0.85). **지금 재생 gestures** (2026-12-16, `touch.ts usePull`):
+pull down anywhere on the player (inner scrollers at their top, not on a slider) =
+close — the sheet follows the finger, past ¼ height or a flick slides out, else
+springs back; a tap on empty space no longer closes it (▾ / back slide it out too).
+Mini bar: tap or pull up = open. 지금 재생 is a layer (`.now-layer`) over the screen
+it closes to (App `under` = the history entry before it, else the library), which
+stays mounted — seen while pulling, scroll kept after closing (checked on the
+emulator 2026-12-16). Notification (Android 15 emulator): prev · seek bar · next ·
+떠 있는 자막 · 잠금 come from Media3 as is. 지금 재생 › **목록** (queue_music, the PC's):
 the work's tracks in the picture's place (store `trackList`). **표지**: ‹ n / N › on
 the album cover's top right (지금 재생's buttons, `CoverSwitch`) — the picture shown last
 is the cover: a `work` edit `set.cover` (folder picture rel; state `coverPick`, unset =
