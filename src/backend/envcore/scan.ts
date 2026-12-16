@@ -158,8 +158,28 @@ export function workTitle(folder: string): { code: string | null; title: string 
   const name = folder
   const m = name.match(CODE)
   if (!m) return { code: null, title: name.trim() }
-  const title = name.replace(m[0], '').replace(/^[\s_\-]+|[\s_\-]+$/g, '')
-  return { code: m[1].toUpperCase(), title: title || m[1].toUpperCase() }
+  return { code: m[1].toUpperCase(), title: tidyTitle(name) || m[1].toUpperCase() }
+}
+
+// A title without its work codes: each code goes with the brackets around it
+// ("[RJ01234567] 제목", "(RJ…)", "【RJ…】" …), then brackets left empty and
+// separators at the ends. Idempotent.
+const OPEN = String.raw`[\[(（【「『〔｛{<＜［]`
+const CLOSE = String.raw`[\])）】」』〕｝}>＞］]`
+const ALL_CODES = new RegExp(String.raw`${OPEN}?\s*${CODE.source}\s*${CLOSE}?`, 'gi')
+const EMPTY_PAIR = new RegExp(String.raw`${OPEN}\s*${CLOSE}`, 'g')
+const STARTS_OPEN = new RegExp(`^${OPEN}`)
+const ENDS_CLOSE = new RegExp(`${CLOSE}$`)
+export function tidyTitle(title: string): string {
+  let t = title.replace(ALL_CODES, (whole) => {
+    // a bracket only goes with the code when both sides are there (else it
+    // belongs to the text next to it: "【RJ… 한국어】" keeps 【】)
+    const open = STARTS_OPEN.test(whole)
+    const close = ENDS_CLOSE.test(whole)
+    return open === close ? ' ' : open ? whole[0] : whole[whole.length - 1]
+  })
+  for (let prev = ''; prev !== t; ) [prev, t] = [t, t.replace(EMPTY_PAIR, ' ')]
+  return t.replace(/\s{2,}/g, ' ').replace(/^[\s_\-・~～.,]+|[\s_\-・~～.,]+$/g, '')
 }
 
 export async function scanWork(dir: string, addedAt: number | null = null): Promise<ScannedWork> {
@@ -367,7 +387,7 @@ export function splitByTrackCode(w: ScannedWork): ScannedWork[] | null {
   if (byCode.size < 2 || (w.tracks.length - rest.length) / w.tracks.length < SPLIT_MIN_SHARE) return null
   const out: ScannedWork[] = []
   for (const [code, tracks] of byCode) {
-    const name = tracks[0].title.replace(CODE, '').replace(TRACK_LEAD, '').replace(/^[\s_\-]+|[\s_\-]+$/g, '')
+    const name = tidyTitle(tracks[0].title.replace(TRACK_LEAD, ''))
     out.push({ ...w, path: splitPath(w.path, code), code, title: name || code, cover: null, images: [], tracks, mojibake: tracks.some((t) => t.mojibake) })
   }
   if (rest.length) out.push({ ...w, tracks: rest, mojibake: rest.some((t) => t.mojibake) })
